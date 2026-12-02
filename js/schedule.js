@@ -115,7 +115,9 @@ function stepsFor(day, st) {
       const lt = `Rewatch lecture · ${s.name}${s.parts.length > 1 ? ` part ${L.part + 1}` : ''}`;
       if (day.partTime) return [
         S_('lec', lt, 'Medsense · note one fact per topic that separates it from look-alikes', L.hours, 'lecture', { lecture: L.key }),
-        S_(`q:${L.id}`, `Quick questions · ${s.short}`, 'Only if time is left · 15–20 Q, otherwise Saturday covers it', 0.4, 'practice', { optional: true, subj: L.id }),
+        L.hours + 0.8 > 5
+          ? S_(`q:${L.id}`, `Quick questions · ${s.short}`, 'Long lecture today · 15–30 Q only if you still have energy, otherwise Saturday covers it', 0.5, 'practice', { optional: true, noCarry: true, subj: L.id })
+          : S_(`q:${L.id}`, `Quick questions · ${s.short}`, '15–30 Q right after the lecture, while it’s fresh', 0.5, 'practice', { noCarry: true, subj: L.id }),
         S_('anki', 'Anki · due cards', 'Keep the queue at zero; new cards on full days', 0.3, 'anki'),
       ];
       return [
@@ -195,7 +197,7 @@ function targetsFor(day, st, f = 1) {
   const r = (a, b) => [Math.round((a * f) / 5) * 5, Math.round((b * f) / 5) * 5];
   let q = [0, 0];
   switch (day.type) {
-    case 'lecture': q = day.partTime ? [0, 20] : r(60, 80); break;
+    case 'lecture': q = day.partTime ? r(15, 30) : r(60, 80); break;
     case 'practice': q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 50, day.subjects.length * 50); break;
     case 'review': q = r(100, 120); break;
     case 'drill': q = day.ramadan ? r(80, 100) : r(110, 130); break;
@@ -226,11 +228,10 @@ export function swapOptions(plan, date) {
     const next = SUBJECT[L.id].parts.length > L.part + 1 ? partDate(`${L.id}#${L.part + 1}`) : null;
     return (!prev || prev < newDate) && (!next || next > newDate);
   };
-  // Don't move a lecture past the practice day that tests it.
-  const practiceBetween = (a, b, ids) => plan.some((x) => x.type === 'practice' && x.date > a && x.date < b && (x.subjects || []).some((id) => ids.includes(id)));
-  return plan.filter((d) => d.date > date && diffDays(date, d.date) <= 7 && d.type === D.type && !d.moved && !d.mode
+  const taper = addDays(plan[plan.length - 1].date, -6);
+  return plan.filter((d) => d.date > date && d.date < taper && d.type === D.type && !d.moved && !d.mode
     && JSON.stringify(d.subjects) !== JSON.stringify(D.subjects)
-    && (D.type !== 'lecture' || (inOrder(D.lecture, d.date) && inOrder(d.lecture, D.date) && !practiceBetween(D.date, d.date, [...D.subjects, ...d.subjects]))));
+    && (D.type !== 'lecture' || (inOrder(D.lecture, d.date) && inOrder(d.lecture, D.date))));
 }
 
 // ---------- main generator ----------
@@ -359,6 +360,24 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
     B.subjects = [...new Set(list.flatMap((x) => x.content.subjects || []))];
     B.title = `Catch-up · ${list.map((x) => (x.content.lecture ? `${SUBJECT[x.content.lecture.id].short} lecture` : x.content.type === 'to' ? 'TO' : (x.content.subjects || []).map((y) => SUBJECT[y].short).join(' + ') || TYPE_LABEL[x.content.type])).join(', ')}`;
   });
+
+  // Practice days test the subjects whose last lecture part was watched since the previous
+  // practice day (re-worked after swaps and changes so a practice never comes before its lecture).
+  const pdays = days.filter((d) => d.type === 'practice' && d.phase === 'Phase 1' && !d.mode);
+  if (pdays.length) {
+    const last = {};
+    days.forEach((d) => {
+      const lecs = d.type === 'lecture' && d.lecture ? [{ L: d.lecture, full: !d.partTime }]
+        : d.type === 'catchup' ? d.catchup.filter((x) => x.content.lecture).map((x) => ({ L: x.content.lecture, full: !x.content.partTime })) : [];
+      lecs.forEach(({ L, full }) => { if (L.part === SUBJECT[L.id].parts.length - 1) last[L.id] = { date: d.date, full }; });
+    });
+    pdays.forEach((p) => { p.subjects = []; });
+    LECTURE_ORDER.forEach((id) => {
+      const info = last[id]; if (!info || info.full) return; // full lecture days include their own practice
+      const p = pdays.find((x) => x.date > info.date); if (p) p.subjects.push(id);
+    });
+    pdays.forEach((p) => { p.title = p.subjects.length ? `Practice day · ${p.subjects.map((x) => SUBJECT[x].short).join(', ')}` : 'Practice day · catch-up'; });
+  }
 
   // Apply per-day overrides (Phase 2 type/subject changes, target factors) and build steps.
   let extraDrill = 0;

@@ -122,7 +122,7 @@ export const store = {
   exportJSON() { return JSON.stringify({ app: 'ukmppd-planner', version: 1, exported: now(), state }, null, 2); },
   importJSON(text) {
     const obj = JSON.parse(text);
-    if (!obj || obj.app !== 'ukmppd-planner' || !obj.state) throw new Error('This file is not a UKMPPD Planner export.');
+    if (!obj || obj.app !== 'ukmppd-planner' || !obj.state) throw new Error('This file is not a UKNPDPD Planner Baby export.');
     state = { ...blank(), ...obj.state };
     Object.keys(state.days).forEach((d) => { state.days[d].updated_at = now(); dirty.days.add(d); });
     Object.keys(state.errors).forEach((id) => { state.errors[id].updated_at = now(); dirty.errors.add(id); });

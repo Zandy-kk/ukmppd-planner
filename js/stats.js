@@ -90,7 +90,7 @@ export function carryOver(plan, logs, today, materialize) {
     const log = logs[pd.date] || {};
     const day = materialize(pd, log);
     day.steps.forEach((s) => {
-      if (!CARRY_KINDS.has(s.kind) || s.optional || isDone(log, s.key) || (log.dropped && log.dropped[s.key])) return;
+      if (!CARRY_KINDS.has(s.kind) || s.optional || s.noCarry || isDone(log, s.key) || (log.dropped && log.dropped[s.key])) return;
       out.push({ date: pd.date, key: s.key, title: s.title, hours: s.hours, kind: s.kind, lecture: s.lecture });
     });
   });
@@ -186,7 +186,7 @@ export function suggestions(plan, logs, settings, today, materialize) {
 }
 
 // ---------- daily recall (spaced retrieval over your own error log) ----------
-const GAPS = [1, 3, 7, 14, 30];
+const GAPS = [3, 7, 14, 30];
 export function recallCue(note) {
   const m = String(note || '').match(/^(.{3,80}?)\s*(?::|→|->|=|—|–)\s*(.+)$/);
   if (m) return { cue: m[1].trim(), answer: m[2].trim() };

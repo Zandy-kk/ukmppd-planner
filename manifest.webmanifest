@@ -1,7 +1,7 @@
 {
-  "name": "UKMPPD Planner",
-  "short_name": "UKMPPD",
-  "description": "Personal UKMPPD CBT study planner",
+  "name": "UKNPDPD Planner Baby",
+  "short_name": "Planner Baby",
+  "description": "Personal UKNPDPD CBT study planner",
   "start_url": "./#today",
   "scope": "./",
   "display": "standalone",

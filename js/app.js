@@ -28,6 +28,8 @@ const I = {
   plus: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   chev: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  print: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>',
+  pen: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
   x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
 
@@ -54,7 +56,7 @@ function writeDay(date, patch) {
 }
 
 // ---------- UI state ----------
-const ui = { pref: {}, err: { open: true, rewatch: false, subj: '' }, errDraft: {}, confirmReset: false, timer: null, recall: {}, sheet: null };
+const ui = { print: { scope: 'open', group: 'subject' }, pref: {}, err: { open: true, rewatch: false, subj: '' }, errDraft: {}, confirmReset: false, timer: null, recall: {}, sheet: null };
 
 // ---------- theme (per device) ----------
 const THEME_KEY = 'ukmppd.theme';
@@ -94,13 +96,13 @@ function shell(view, body) {
   const items = [['today', 'Today', I.today], ['cal', 'Calendar', I.cal], ['stats', 'Stats', I.stats], ['errors', 'Errors', I.err]];
   const on = (v) => (view === v || (view === 'day' && v === 'cal') ? 'on' : '');
   return `<header class="top">
-      <a class="brand" href="#today"><span class="logo">${I.check(16)}</span>UKMPPD Planner</a>
+      <a class="brand" href="#today"><span class="logo">${I.check(16)}</span><span class="bname">UKNPDPD Planner <em>Baby</em></span></a>
       <nav class="nav" aria-label="Main">${items.map(([v, l]) => `<a href="#${v}" class="${on(v)}">${l}</a>`).join('')}</nav>
       <div class="right">${syncBadge()}<button class="round" data-act="theme" aria-label="${effectiveTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}" title="${effectiveTheme() === 'dark' ? 'Light mode' : 'Dark mode'}">${effectiveTheme() === 'dark' ? I.sun : I.moon}</button><a href="#settings" class="round ${view === 'settings' ? 'on' : ''}" aria-label="Settings" title="Settings">${I.gear}</a></div>
     </header>
     <main class="wrap">${body}</main>
     <nav class="tabbar" aria-label="Main">${items.map(([v, l, i]) => `<a href="#${v}" class="${on(v)}">${i}<span>${l}</span></a>`).join('')}</nav>
-    ${ui.sheet ? '' : `<button class="fab ${view === 'today' || view === 'day' ? 'fab-today' : ''}" data-act="sheet" aria-label="Log a set or TO score for today">${I.plus}<span>Log</span></button>`}
+    ${ui.sheet ? '' : `<button class="fab ${view === 'today' || view === 'day' ? 'fab-today' : ''}" data-act="sheet" aria-label="Log a score or a miss for today">${I.plus}<span>Log</span></button>`}
     ${ui.sheet ? sheetHTML() : ''}`;
 }
 
@@ -109,14 +111,25 @@ let pendingRender = false;
 const formKey = (f) => (f.dataset.sheet ? 's' : 'c') + f.dataset.date;
 function snapshotForms() {
   const out = {};
-  $app.querySelectorAll('form.logform').forEach((f) => {
+  $app.querySelectorAll('form.logform:not(.missform)').forEach((f) => {
     const fd = new FormData(f);
     out[formKey(f)] = { q: fd.get('q') || '', c: fd.get('c') || '', kind: fd.get('kind'), subj: fd.get('subj'), subjOther: fd.get('subjOther') || '', bank: fd.get('bank') || '' };
+  });
+  $app.querySelectorAll('form.missform').forEach((f) => {
+    const fd = new FormData(f);
+    out.miss = { note: fd.get('note') || '', subj: fd.get('subj'), subjOther: fd.get('subjOther') || '', cat: fd.get('cat') || '', rw: !!fd.get('rw') };
   });
   return out;
 }
 function restoreForms(snap) {
-  $app.querySelectorAll('form.logform').forEach((f) => {
+  const mf = $app.querySelector('form.missform');
+  if (mf && snap.miss) {
+    const v = snap.miss; const el = mf.elements;
+    el.note.value = v.note; if (v.cat) el.cat.value = v.cat; el.rw.checked = v.rw;
+    if (el.subjOther) el.subjOther.value = v.subjOther;
+    const r = v.subj && mf.querySelector(`input[type="radio"][name="subj"][value="${v.subj}"]`); if (r) { r.checked = true; mf.dataset.other = v.subj === '__other' ? '1' : '0'; }
+  }
+  $app.querySelectorAll('form.logform:not(.missform)').forEach((f) => {
     const v = snap[formKey(f)]; if (!v) return;
     const el = f.elements;
     el.q.value = v.q; el.c.value = v.c;
@@ -142,7 +155,9 @@ function render() {
       : viewDay(todayStr(), true);
   } catch (e) { console.error(e); body = `<div class="card"><p class="note">Something went wrong showing this page: ${esc(e.message)}</p></div>`; }
   const y = window.scrollY;
-  const kept = snapshotForms();
+  const kept = Object.assign(ui.formSnap || (ui.formSnap = {}), snapshotForms());
+  document.documentElement.classList.toggle('printview', r.view === 'print');
+  if (r.view === 'print') { ui.sheet = null; $app.innerHTML = viewPrint(); document.documentElement.classList.remove('sheet-open'); window.scrollTo(0, y); return; }
   $app.innerHTML = shell(r.view, body);
   restoreForms(kept);
   document.documentElement.classList.toggle('sheet-open', !!ui.sheet);
@@ -312,17 +327,41 @@ function logCard(day, log, title) {
     ${list}</section>`;
 }
 
+function missForm(day) {
+  const choices = [...new Set(day.subjects || [])];
+  const m = ui.missPref || {};
+  const subj = m.subj !== undefined ? m.subj : (choices[0] || '__other');
+  const other = !choices.includes(subj);
+  const radios = choices.map((id) => `<label class="pill r"><input type="radio" name="subj" value="${id}" ${subj === id ? 'checked' : ''}><span>${esc(short(id))}</span></label>`).join('')
+    + (choices.length ? `<label class="pill r"><input type="radio" name="subj" value="__other" ${other ? 'checked' : ''}><span>Other</span></label>` : '<input type="hidden" name="subj" value="__other">');
+  return `<form class="logform missform" data-date="${day.date}" data-other="${other || !choices.length ? '1' : '0'}" autocomplete="off">
+    <div class="f"><label for="m-note">What to review (one line)</label><input id="m-note" name="note" enterkeyhint="done" placeholder="e.g. Kriteria endocarditis (Duke)" maxlength="200"></div>
+    <div class="f"><span class="flabel">Subject</span>${choices.length ? `<div class="pills">${radios}</div>` : radios}
+      <select class="only-other" name="subjOther" aria-label="Which subject"><option value="">No subject / mixed</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${m.subjOther === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+    <div class="row miss-row"><div class="f"><label for="m-cat">Why you missed it</label><select id="m-cat" name="cat">${CATEGORIES.map((c) => `<option ${(m.cat || CATEGORIES[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <label class="pill r rw"><input type="checkbox" name="rw"><span>Rewatch</span></label></div>
+    <button class="btn p wide" type="submit">Add to error log</button>
+  </form>`;
+}
+
 function sheetHTML() {
   const date = ui.sheet.date || todayStr();
   const day = dayOrFree(date); const log = store.day(date);
   const sets = S.daySets(log);
+  const tab = ui.sheet.tab || 'score';
+  const missToday = store.errors().filter((e) => e.date === date).length;
   return `<div class="sheet-bg" data-act="sheetclose" aria-hidden="true"></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="card-h"><span class="ttl" id="sheet-title">Log for ${date === todayStr() ? 'today' : label(date)}</span><button class="x" data-act="sheetclose" aria-label="Close">${I.x}</button></div>
     <div class="meta" style="margin-top:-8px">${label(date, { long: true })}${day.type !== 'free' ? ' · ' + esc(TYPE_LABEL[day.type]) : ''}</div>
-    ${logForm(day, { sheet: true, pref: ui.sheet })}
-    ${sets.length ? `<div class="meta">Logged today: ${sets.map((s) => `${s.c}/${s.q}${s.kind === 'to' ? ' TO' : ''}`).join(' · ')}</div>` : ''}
+    <div class="tabs2" role="tablist" aria-label="What to log">
+      <button role="tab" aria-selected="${tab === 'score'}" class="${tab === 'score' ? 'on' : ''}" data-act="sheettab" data-v="score">Score</button>
+      <button role="tab" aria-selected="${tab === 'miss'}" class="${tab === 'miss' ? 'on' : ''}" data-act="sheettab" data-v="miss">Miss${missToday ? ` <small>${missToday}</small>` : ''}</button></div>
+    ${tab === 'miss' ? missForm(day) : logForm(day, { sheet: true, pref: ui.sheet })}
+    ${tab === 'miss'
+      ? `<div class="meta">${missToday ? `${missToday} added today · ` : ''}The sheet stays open so you can add the next one. Open misses come back in <b>Review today</b>.</div>`
+      : sets.length ? `<div class="meta">Logged today: ${sets.map((s) => `${s.c}/${s.q}${s.kind === 'to' ? ' TO' : ''}`).join(' · ')}</div>` : ''}
   </div>`;
 }
 
@@ -452,28 +491,26 @@ function monthCard(date) {
 function recallCard() {
   const today = todayStr();
   const errs = store.errors();
-  const open = errs.filter((e) => !e.closed && e.note);
-  if (!open.length) return '';
+  if (!errs.some((e) => !e.closed && e.note)) return '';
   const doneToday = errs.filter((e) => e.rc && e.rc.last === today).length;
   const due = S.recallDue(errs, today);
-  const item = due.find((e) => e.id === ui.recall.id) || (ui.recall.more || !doneToday ? due[0] : null);
-  if (!item) {
-    return `<section class="card recall" aria-label="Daily recall"><div class="card-h"><span class="ttl">Daily recall</span><span class="meta">${doneToday} done today</span></div>
-      <p class="note">${due.length ? `Nice. ${due.length} more card${due.length > 1 ? 's are' : ' is'} due if you want extra reps.` : 'All caught up. New cards come from your error log.'}</p>
-      ${due.length ? '<button class="btn" data-act="recallmore" style="align-self:flex-start">One more</button>' : ''}</section>`;
+  const want = Math.max(0, 3 + (ui.recall.extra || 0) - doneToday);
+  const list = due.slice(0, want);
+  const head = `<div class="card-h"><span class="ttl">Review today</span><span class="meta">${doneToday} done${due.length ? ` · ${due.length} due` : ''}</span></div>`;
+  if (!list.length) {
+    return `<section class="card recall" aria-label="Review today">${head}
+      <p class="note">${due.length ? `Done for today. ${due.length} more ${due.length > 1 ? 'are' : 'is'} due if you want extra reps.` : 'All caught up. Items come back from your error log on their own schedule.'}</p>
+      ${due.length ? '<button class="btn" data-act="recallmore" style="align-self:flex-start">3 more</button>' : ''}</section>`;
   }
-  ui.recall.id = item.id;
-  const { cue, answer } = S.recallCue(item.note);
-  const shown = ui.recall.revealed === item.id;
-  const subj = item.subj && SUBJECT[item.subj] ? SUBJECT[item.subj].name : 'Mixed';
-  return `<section class="card recall" aria-label="Daily recall">
-    <div class="card-h"><span class="ttl">Daily recall</span><span class="meta">${due.length} due · ${doneToday} done today</span></div>
-    <div class="rq"><div class="eyebrow">${esc(subj)} · ${esc(item.cat || '')}</div><div class="rcue">${esc(cue)}</div>
-      ${shown ? `<div class="rans">${esc(answer)}</div>` : '<p class="meta" style="margin:6px 0 0">Say the rule out loud, then reveal.</p>'}</div>
-    ${shown ? `<div class="row"><button class="btn p" data-act="recall" data-id="${item.id}" data-ok="1" style="flex:1">Got it</button><button class="btn" data-act="recall" data-id="${item.id}" data-ok="0" style="flex:1">Not yet</button></div>`
-      : `<button class="btn p wide" data-act="reveal" data-id="${item.id}">Reveal</button>`}
-    ${item.rc && item.rc.seen ? `<span class="meta">Seen ${item.rc.seen}× · ${item.rc.streak ? item.rc.streak + ' in a row' : 'missed last time'}</span>` : ''}
-  </section>`;
+  const rows = list.map((e) => {
+    const subj = e.subj && SUBJECT[e.subj] ? SUBJECT[e.subj].short : 'Mixed';
+    const seen = e.rc && e.rc.seen ? ` · reviewed ${e.rc.seen}×` : '';
+    return `<div class="ritem"><div class="rtxt"><div class="eyebrow">${esc(subj)}${e.cat ? ' · ' + esc(e.cat) : ''}${seen}</div><div class="rcue">${esc(e.note)}</div></div>
+      <div class="rbtns"><button class="btn p" data-act="recall" data-id="${e.id}" data-ok="1">Solid</button><button class="btn" data-act="recall" data-id="${e.id}" data-ok="0">Again</button></div></div>`;
+  }).join('');
+  return `<section class="card recall" aria-label="Review today">${head}
+    <p class="meta" style="margin:-4px 0 0">Look each one up or say it out loud. <b>Solid</b> brings it back in 3+ days, <b>Again</b> tomorrow.</p>
+    <div class="rlist">${rows}</div></section>`;
 }
 
 // ---------- heatmap ----------
@@ -547,34 +584,46 @@ function changeDayCard(day, live) {
   const bufDay = buf ? dayOf(buf) : null;
   const already = bufDay && bufDay.type === 'catchup' ? ` (already ~${fmtH(bufDay.hours)} there)` : '';
   const moves = buf ? `${live ? 'today’s' : 'this day’s'} plan moves to ${label(buf)}${already}` : 'the plan goes to Carried over';
-  // swap candidates, ranked
+  // swap: 3 suggestions from the coming week + any subject at all
   let swapHTML = '';
+  const startedToday = day.steps.some((x) => S.isDone(store.day(day.date), x.key));
   if (day.moved) {
     swapHTML = `<div class="lock"><b>Moved here from ${label(day.moved.from)}</b> · locked so it doesn’t slip again.<button class="linkbtn" data-act="unswap" data-date="${day.date}">Undo swap</button></div>`;
-  } else if (day.steps.some((x) => S.isDone(store.day(day.date), x.key))) {
+  } else if (startedToday) {
     swapHTML = '<p class="meta" style="margin:0">You’ve already started this day, so swapping is off. Untick its steps if you want to swap.</p>';
   } else {
     const logs = store.allDays();
     const opts = swapOptions(plan(), day.date).filter((o) => !Object.values((logs[o.date] || {}).done || {}).some(Boolean));
-    if (opts.length) {
-      const stats = Object.fromEntries(S.subjectStats(store.allDays(), st.tiers).map((x) => [x.id, x]));
-      const scored = opts.map((o) => {
-        const id = o.subjects[0]; const sx = stats[id] || {}; const why = [];
-        let score = 0;
-        if (sx.rolling !== null && sx.rolling !== undefined) { score += (100 - sx.rolling); if (sx.rolling < 75) why.push(`weak now · ${Math.round(sx.rolling)}%`); }
-        if (tierOf(id, st.tiers) === 'P') { score += 15; why.push('Priority'); }
-        score += (8 - diffDays(day.date, o.date)) * 3;
-        if (o === opts[0]) why.push('soonest');
-        return { o, score, why };
-      }).sort((x, y) => y.score - x.score);
-      const btn = ({ o, why }) => `<button class="choice" data-act="swap" data-a="${day.date}" data-b="${o.date}"><span><b>${esc(dayName(o))}</b><em>${label(o.date)}${why.length ? ' · ' + why.join(' · ') : ''}</em></span><i>Swap</i></button>`;
-      const top = scored.slice(0, 3).map(btn).join('');
-      const rest = scored.slice(3).map(btn).join('');
-      swapHTML = `<div class="choices">${top}</div>${rest ? `<details><summary>Show ${scored.length - 3} more</summary><div class="choices" style="margin-top:8px">${rest}</div></details>` : ''}
-        <p class="meta" style="margin:0">${esc(dayName(day))} takes that day instead, then it’s locked there.</p>`;
-    } else if (['lecture', 'review', 'drill', 'practice'].includes(day.type)) {
-      swapHTML = '<p class="meta" style="margin:0">No day in the next week can swap with this one.</p>';
+    const stats = Object.fromEntries(S.subjectStats(logs, st.tiers).map((x) => [x.id, x]));
+    const week = opts.filter((o) => diffDays(day.date, o.date) <= 7);
+    const scored = week.map((o) => {
+      const id = o.subjects[0]; const sx = stats[id] || {}; const why = [];
+      let score = 0;
+      if (sx.rolling !== null && sx.rolling !== undefined) { score += (100 - sx.rolling); if (sx.rolling < 75) why.push(`weak now · ${Math.round(sx.rolling)}%`); }
+      if (tierOf(id, st.tiers) === 'P') { score += 15; why.push('Priority'); }
+      score += (8 - diffDays(day.date, o.date)) * 3;
+      if (o === week[0]) why.push('soonest');
+      return { o, score, why };
+    }).sort((x, y) => y.score - x.score);
+    const btn = ({ o, why }) => `<button class="choice" data-act="swap" data-a="${day.date}" data-b="${o.date}"><span><b>${esc(dayName(o))}</b><em>${label(o.date)}${why.length ? ' · ' + why.join(' · ') : ''}</em></span><i>Swap</i></button>`;
+    // any subject
+    const mine = new Set(day.subjects || []);
+    const pick = ui.anySubj && !mine.has(ui.anySubj) ? ui.anySubj : '';
+    let what = '';
+    if (pick) {
+      const target = opts.find((o) => (o.subjects || []).includes(pick));
+      if (target && ['lecture', 'review', 'drill', 'practice'].includes(day.type)) {
+        const far = diffDays(day.date, target.date);
+        what = `<p class="note">${esc(dayName(target))} is on <b>${label(target.date)}</b>. They swap, so ${esc(dayName(day))} moves to ${label(target.date)}${far > 7 ? ` <span class="warn-inline">· that’s ${Math.round(far / 7)} week${far >= 11 ? 's' : ''} later</span>` : ''}.</p>
+          <button class="btn p" data-act="swap" data-a="${day.date}" data-b="${target.date}" style="align-self:flex-start">Swap</button>`;
+      } else {
+        what = `<p class="note">${target ? '' : `There’s no ${esc(SUBJECT[pick].short)} ${esc(TYPE_LABEL[day.type].toLowerCase())} left to swap with. `}Do <b>${esc(SUBJECT[pick].short)} questions</b> today instead; ${moves}.</p>
+          <button class="btn p" data-act="mode" data-date="${day.date}" data-v="questions" data-subj="${pick}" style="align-self:flex-start">Do ${esc(SUBJECT[pick].short)} today</button>`;
+      }
     }
+    const anyHTML = `<div class="anysubj"><label class="flabel" for="any-${day.date}">Or study any subject today</label>
+      <select id="any-${day.date}" class="f-sel" data-in="anysubj"><option value="">Pick a subject…</option>${SUBJECTS.filter((x) => !mine.has(x.id)).map((x) => `<option value="${x.id}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${what}</div>`;
+    swapHTML = (scored.length ? `<div class="choices">${scored.slice(0, 3).map(btn).join('')}</div><p class="meta" style="margin:0">${esc(dayName(day))} takes that day instead, then it’s locked there.</p>` : '') + anyHTML;
   }
   const prevTO = [1, 2].every((i) => { const d = dayOf(addDays(day.date, -i)); return d && d.type === 'to'; });
   const toNote = day.type === 'to' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="to"><span><b>Just a TO today</b><em>TO + review${day.partTime ? ' · long day, about 5–6 h' : ''} · ${moves}${prevTO ? ' · ⚠ 3 TOs in a row' : ''}</em></span><i>Do it</i></button>`;
@@ -582,7 +631,7 @@ function changeDayCard(day, live) {
   const qOpt = day.type === 'qonly' ? '' : `<div class="choice as-div"><span><b>Questions only</b><em>No lecture · ${moves}</em></span>${qSel}<button class="mini-go" data-act="mode" data-date="${day.date}" data-v="questions">Do it</button></div>`;
   const light = day.type === 'light' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="light"><span><b>Light day</b><em>Anki, daily recall, 20–30 Q · ${moves}</em></span><i>Do it</i></button>`;
   return `<section class="card change" aria-label="Change this day">${head}
-    ${swapHTML ? `<div><div class="eyebrow" style="margin-bottom:8px">Swap subject</div>${swapHTML}</div>` : ''}
+    ${swapHTML ? `<div class="swapbox"><div class="eyebrow">Swap subject</div>${swapHTML}</div>` : ''}
     <div><div class="eyebrow" style="margin-bottom:8px">Or change the day</div><div class="choices">${toNote}${qOpt}${light}</div></div>
   </section>`;
 }
@@ -694,25 +743,79 @@ function viewErrors() {
   const list = all.filter((e) => (!f.open || !e.closed) && (!f.rewatch || e.rewatch) && (!f.subj || e.subj === f.subj));
   const open = all.filter((e) => !e.closed).length, rw = all.filter((e) => e.rewatch && !e.closed).length;
   const form = `<section class="card" aria-label="Log a miss"><span class="ttl">Log a miss</span>
-    <div class="f"><label for="err-note">The rule that would have got it right (one line)</label><input id="err-note" data-in="errNote" value="${esc(d.note || '')}" placeholder="e.g. Pityriasis rosea: herald patch first, then Christmas-tree pattern"></div>
+    <div class="f"><label for="err-note">What to review (one line)</label><input id="err-note" data-in="errNote" value="${esc(d.note || '')}" placeholder="e.g. Kriteria endocarditis (Duke)"></div>
     <div class="row"><div class="f"><label for="err-subj">Subject</label><select id="err-subj" data-in="errSubj"><option value="">—</option>${SUBJECTS.map((s) => `<option value="${s.id}" ${d.subj === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
     <div class="f"><label for="err-cat">Category</label><select id="err-cat" data-in="errCat">${CATEGORIES.map((c) => `<option ${d.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
     <button class="flag ${d.rewatch ? 'on' : ''}" style="align-self:flex-start;min-height:36px" data-act="errdraftrw" aria-pressed="${!!d.rewatch}">${d.rewatch ? '✓ ' : ''}Rewatch this concept</button>
-    <p class="meta" style="margin:0">Tip: write it as <b>cue: rule</b> so the daily recall card can quiz you. Flagged items show up on that subject's next review day.</p>
+    <p class="meta" style="margin:0">Keep it short, like a note to yourself. Open items show up in <b>Review today</b> on the Today screen. Flagged items also show on that subject’s next review day.</p>
     <button class="btn p wide" data-act="adderr">Add to error log</button></section>`;
   const filters = `<div class="row" style="align-items:center"><div class="pills">
       <button class="pill ${f.open ? 'on' : ''}" data-act="errf" data-k="open" data-v="1">Open</button><button class="pill ${!f.open ? 'on' : ''}" data-act="errf" data-k="open" data-v="0">All</button>
-      <button class="pill ${f.rewatch ? 'on' : ''}" data-act="errf" data-k="rewatch" data-v="${f.rewatch ? '0' : '1'}">Rewatch · ${rw}</button></div>
+      <button class="pill ${f.rewatch ? 'on' : ''}" data-act="errf" data-k="rewatch" data-v="${f.rewatch ? '0' : '1'}">Rewatch · ${rw}</button>
+      <button class="pill" data-act="print">${I.print} Print / PDF</button></div>
     <div class="f"><label for="err-filter" class="hidden">Filter by subject</label><select id="err-filter" data-in="errFilterSubj"><option value="">All subjects</option>${SUBJECTS.map((s) => `<option value="${s.id}" ${f.subj === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div></div>`;
-  const items = list.length ? list.map((e) => `<div class="err ${e.closed ? 'closed' : ''}">
+  const editRow = (e) => { const v = ui.editVals || {}; return `<div class="err editing"><form class="erredit col" data-id="${e.id}" style="gap:10px;flex:1">
+      <div class="f"><label for="ee-note">Note</label><input id="ee-note" data-in="ee-note" value="${esc(v.note ?? e.note ?? '')}"></div>
+      <div class="row"><div class="f"><label for="ee-subj">Subject</label><select id="ee-subj" data-in="ee-subj"><option value="">—</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${(v.subj ?? e.subj) === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+      <div class="f"><label for="ee-cat">Category</label><select id="ee-cat" data-in="ee-cat">${CATEGORIES.map((c) => `<option ${(v.cat ?? e.cat) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-act="erreditcancel">Cancel</button><button type="submit" class="btn p">Save changes</button></div></form></div>`; };
+  const items = list.length ? list.map((e) => ui.editErr === e.id ? editRow(e) : `<div class="err ${e.closed ? 'closed' : ''}">
       <button class="box" data-act="errtoggle" data-id="${e.id}" aria-pressed="${!!e.closed}" aria-label="${e.closed ? 'Reopen' : 'Mark understood'}"><i>${e.closed ? I.check() : ''}</i></button>
       <div class="body"><div class="txt">${esc(e.note || '(no note)')}</div>
       <div class="m">${e.subj ? tierChip(e.subj).replace(TIERS[tierOf(e.subj, settings().tiers)], esc(short(e.subj))) : ''}<span class="chip">${esc(e.cat || '')}</span><span>${e.date ? label(e.date) : ''}</span>
       <button class="flag ${e.rewatch ? 'on' : ''}" data-act="errrw" data-id="${e.id}" aria-pressed="${!!e.rewatch}">${e.rewatch ? 'Rewatch' : '+ Rewatch'}</button></div></div>
-      <button class="x" data-act="errdel" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')
+      <div class="err-act"><button class="x" data-act="erredit" data-id="${e.id}" aria-label="Edit">${I.pen}</button><button class="x" data-act="errdel" data-id="${e.id}" aria-label="Delete">${I.x}</button></div></div>`).join('')
     : `<div class="empty">${all.length ? 'Nothing matches this filter.' : 'No misses logged yet. Add one line per miss: the rule that would have got it right.'}</div>`;
   return `<section class="hero"><div><div class="eyebrow">Error log</div><h1 class="h1">${open} open</h1><div class="chips"><span class="chip">${all.length - open} understood</span><span class="chip" style="background:var(--plum-bg);color:var(--plum)">${rw} to rewatch</span></div></div></section>
     <div class="grid errors-page"><div class="col"><section class="card" style="gap:10px">${filters}<div>${items}</div></section></div><aside class="col">${form}</aside></div>`;
+}
+
+// ---------- Printable error log ----------
+function viewPrint() {
+  const st = settings(); const P = ui.print; const all = store.errors();
+  const items = all.filter((e) => P.scope === 'all' ? true : P.scope === 'rewatch' ? (e.rewatch && !e.closed) : !e.closed)
+    .sort((a, b) => (b.rewatch ? 1 : 0) - (a.rewatch ? 1 : 0) || (a.date || '').localeCompare(b.date || ''));
+  const tierRank = { P: 0, S: 1, M: 2 };
+  let groups;
+  if (P.group === 'cat') {
+    groups = CATEGORIES.map((c) => ({ key: c, title: c, items: items.filter((e) => (e.cat || CATEGORIES[0]) === c) })).filter((g) => g.items.length);
+  } else {
+    const ids = [...new Set(items.map((e) => e.subj || ''))];
+    ids.sort((a, b) => (a ? tierRank[tierOf(a, st.tiers)] : 9) - (b ? tierRank[tierOf(b, st.tiers)] : 9) || (a ? SUBJECT[a].name : 'zz').localeCompare(b ? SUBJECT[b].name : 'zz'));
+    groups = ids.map((id) => ({ key: id, title: id ? SUBJECT[id].name : 'No subject', tier: id ? tierOf(id, st.tiers) : null, items: items.filter((e) => (e.subj || '') === id) }));
+  }
+  const rw = items.filter((e) => e.rewatch && !e.closed).length;
+  const subjCount = new Set(items.map((e) => e.subj).filter(Boolean)).size;
+  const left = diffDays(todayStr(), st.examDate);
+  const scopeName = { open: 'Open misses', rewatch: 'To rewatch', all: 'All misses' }[P.scope];
+  const cats = CATEGORIES.map((c) => [c, items.filter((e) => (e.cat || CATEGORIES[0]) === c).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  let n = 0;
+  const row = (e) => { n += 1; const sub = P.group === 'cat' ? (e.subj ? short(e.subj) : '') : (e.cat || ''); return `<li class="${e.closed ? 'done' : ''}">
+      <span class="pp-num">${n}</span><span class="pp-box" aria-hidden="true">${e.closed ? '✓' : ''}</span>
+      <span class="pp-note">${esc(e.note || '(no note)')}</span>
+      <span class="pp-meta">${e.rewatch && !e.closed ? '<em>Rewatch</em>' : ''}<span>${esc(sub)}</span>${e.date ? `<span>${label(e.date)}</span>` : ''}</span></li>`; };
+  const seg = (k, opts) => `<div class="pv-seg" role="group">${opts.map(([v, l]) => `<button class="${P[k] === v ? 'on' : ''}" aria-pressed="${P[k] === v}" data-act="printf" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  return `<div class="pv-wrap">
+    <div class="pv-bar no-print">
+      <a class="btn" href="#errors">${I.back}Back</a>
+      ${seg('scope', [['open', 'Open'], ['rewatch', 'Rewatch'], ['all', 'All']])}
+      ${seg('group', [['subject', 'By subject'], ['cat', 'By reason']])}
+      <button class="btn p" data-act="doprint">Print / Save PDF</button>
+      <p class="pv-hint">On iPhone or iPad: tap Print, then Save to Files (or Share) to get a PDF.</p>
+    </div>
+    <article class="paper">
+      <header class="pp-head">
+        <div><div class="pp-eyebrow">UKNPDPD Planner Baby</div><h1>Error log</h1>
+          <div class="pp-sub">${scopeName} · ${label(todayStr(), { long: true })} ${parse(todayStr()).getUTCFullYear()}${left > 0 ? ` · ${left} days to the exam` : ''}</div></div>
+        <div class="pp-stats"><div><b>${items.length}</b><span>items</span></div><div><b>${rw}</b><span>rewatch</span></div><div><b>${subjCount}</b><span>subjects</span></div></div>
+      </header>
+      ${cats.length ? `<div class="pp-cats">${cats.map(([c, k]) => `<span>${esc(c)} <b>${k}</b></span>`).join('')}</div>` : ''}
+      ${groups.length ? groups.map((g) => `<section class="pp-sec">
+        <h2>${g.tier ? `<i class="pp-dot ${g.tier}"></i>` : ''}<span>${esc(g.title)}</span>${g.tier ? `<small>${TIERS[g.tier]}</small>` : ''}<span class="pp-n">${g.items.length}</span></h2>
+        <ol class="pp-list">${g.items.map(row).join('')}</ol></section>`).join('')
+        : '<p class="pp-empty">Nothing here yet. Misses you log will show up on this page, grouped and ready to print.</p>'}
+      <footer class="pp-foot">Tick each line once you can say the rule without looking.</footer>
+    </article></div>`;
 }
 
 // ---------- Settings ----------
@@ -774,7 +877,7 @@ function viewSettings() {
 function viewSignIn(msg = '') {
   $app.innerHTML = `<main class="signin">
     <span class="logo" style="width:44px;height:44px;border-radius:12px">${I.check(22)}</span>
-    <h1 class="h1" style="margin:0">UKMPPD Planner</h1>
+    <h1 class="h1" style="margin:0">UKNPDPD Planner <em class="baby">Baby</em></h1>
     <p class="note">Sign in to sync your phone and laptop.</p>
     ${msg ? `<div class="banner warn" style="margin:0">${msg}</div>` : ''}
     <form id="si-form" class="col" style="gap:12px">
@@ -840,11 +943,15 @@ $app.addEventListener('click', async (ev) => {
     }
     case 'sheet': ui.sheet = { date: todayStr() }; render(); focusSheet(); break;
     case 'sheetclose': ui.sheet = null; render(); break;
+    case 'sheettab': ui.sheet = { ...ui.sheet, tab: el.dataset.v }; render(); focusSheet(); break;
+    case 'print': location.hash = '#print'; break;
+    case 'printf': ui.print[el.dataset.k] = el.dataset.v; render(); break;
+    case 'doprint': window.print(); break;
     case 'swap': {
       const a = el.dataset.a, b = el.dataset.b; const before = dayOf(a);
       const swaps = [...(st.swaps || []), { a, b }];
       const skips = { ...(st.skips || {}) }; (before.subjects || []).forEach((id) => { skips[id] = (skips[id] || 0) + 1; });
-      clearSnaps([a, b]); store.updateSettings({ swaps, skips });
+      clearSnaps([a, b]); ui.anySubj = null; store.updateSettings({ swaps, skips });
       toast(`Swapped. ${dayName(before)} is now on ${label(b)} and locked there.`); break;
     }
     case 'unswap': {
@@ -855,9 +962,9 @@ $app.addEventListener('click', async (ev) => {
     }
     case 'mode': {
       const d = dayOf(date); const modes = { ...(st.modes || {}) };
-      modes[date] = { mode: el.dataset.v, ...(el.dataset.v === 'questions' ? { subj: ui.modeSubj || (d.subjects || [])[0] || 'CARD' } : {}) };
+      modes[date] = { mode: el.dataset.v, ...(el.dataset.v === 'questions' ? { subj: el.dataset.subj || ui.modeSubj || (d.subjects || [])[0] || 'CARD' } : {}) };
       const buf = nextBuffer(date); clearSnaps([date, buf].filter(Boolean));
-      store.updateSettings({ modes }); ui.modeSubj = null;
+      store.updateSettings({ modes }); ui.modeSubj = null; ui.anySubj = null;
       toast(el.dataset.v === 'to' ? 'Today is a TO day.' : el.dataset.v === 'light' ? 'Today is a light day.' : 'Questions only today.'); break;
     }
     case 'unmode': {
@@ -885,13 +992,12 @@ $app.addEventListener('click', async (ev) => {
     case 'ovtype': { const ov = { ...(st.overrides || {}) }; ov[date] = { type: el.dataset.v }; store.updateSettings({ overrides: ov }); toast('Day changed.'); break; }
     case 'ovreset': { const ov = { ...(st.overrides || {}) }; delete ov[date]; store.updateSettings({ overrides: ov }); break; }
     case 'clearov': store.updateSettings({ overrides: {} }); toast('Day changes undone.'); break;
-    case 'reveal': ui.recall.revealed = el.dataset.id; render(); break;
     case 'recall': {
       const e = store.errors().find((x) => x.id === el.dataset.id);
       if (e) { store.updateError(e.id, { rc: S.recallNext(e.rc, el.dataset.ok === '1', todayStr()) }); }
-      ui.recall = {}; toast(el.dataset.ok === '1' ? 'Nice. See you again in a few days.' : 'It comes back tomorrow.'); break;
+      toast(el.dataset.ok === '1' ? 'Nice. It comes back in 3 days or more.' : 'It comes back tomorrow.'); break;
     }
-    case 'recallmore': ui.recall = { more: true }; render(); break;
+    case 'recallmore': ui.recall.extra = (ui.recall.extra || 0) + 3; render(); break;
     case 'errdraftrw': ui.errDraft.rewatch = !ui.errDraft.rewatch; render(); break;
     case 'adderr': {
       const d = ui.errDraft;
@@ -902,10 +1008,12 @@ $app.addEventListener('click', async (ev) => {
     case 'errtoggle': { const e = store.errors().find((x) => x.id === el.dataset.id); if (e) store.updateError(e.id, { closed: !e.closed }); break; }
     case 'errrw': { const e = store.errors().find((x) => x.id === el.dataset.id); if (e) store.updateError(e.id, { rewatch: !e.rewatch }); break; }
     case 'errdel': store.deleteError(el.dataset.id); break;
+    case 'erredit': ui.editErr = el.dataset.id; ui.editVals = {}; render(); setTimeout(() => { const i = document.getElementById('ee-note'); if (i) i.focus(); }, 30); break;
+    case 'erreditcancel': ui.editErr = null; ui.editVals = null; render(); break;
     case 'errf': ui.err[el.dataset.k] = el.dataset.v === '1'; render(); break;
     case 'syncnow': await store.sync(); toast(store.status === 'idle' ? 'Synced.' : 'Sync didn’t finish. It will retry.'); render(); break;
     case 'signout': await store.signOut(); break;
-    case 'export': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.exportJSON()], { type: 'application/json' })); a.download = `ukmppd-planner-${todayStr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); break; }
+    case 'export': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.exportJSON()], { type: 'application/json' })); a.download = `uknpdpd-planner-baby-${todayStr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); break; }
     case 'reset': ui.confirmReset = true; render(); break;
     case 'resetno': ui.confirmReset = false; render(); break;
     case 'resetyes': ui.confirmReset = false; await store.resetAll(); toast('All logs deleted.'); render(); break;
@@ -914,11 +1022,13 @@ $app.addEventListener('click', async (ev) => {
 
 $app.addEventListener('input', (ev) => {
   const el = ev.target; const k = el.dataset.in; if (!k) return;
+  if (k && k.startsWith('ee-')) { (ui.editVals || (ui.editVals = {}))[k.slice(3)] = el.value; return; }
   if (k === 'errNote') ui.errDraft.note = el.value;
 });
 $app.addEventListener('change', async (ev) => {
   const el = ev.target;
   const form = el.closest && el.closest('form.logform');
+  if (form && form.classList.contains('missform')) { if (el.name === 'subj') form.dataset.other = el.value === '__other' ? '1' : '0'; return; }
   if (form) {
     // Log form: update its look without re-rendering, so typing is never interrupted.
     if (el.name === 'kind') { form.dataset.kind = el.value; const q = form.querySelector('input[name="q"]'); q.placeholder = el.value === 'to' ? q.dataset.phTo : q.dataset.phSet; }
@@ -929,6 +1039,8 @@ $app.addEventListener('change', async (ev) => {
   if (k === 'tier') { const st = settings(); store.updateSettings({ tiers: { ...(st.tiers || {}), [el.dataset.id]: el.value } }); el.blur(); toast(`${short(el.dataset.id)} → ${TIERS[el.value]}`); return; }
   if (k === 'themeset') { setTheme(el.value); return; }
   if (k === 'modesubj') { ui.modeSubj = el.value; el.blur(); return; }
+  if (k && k.startsWith('ee-')) { (ui.editVals || (ui.editVals = {}))[k.slice(3)] = el.value; return; }
+  if (k === 'anysubj') { ui.anySubj = el.value || null; el.blur(); render(); return; }
   if (k === 'anki') { writeDay(date, { anki: intOrNull(el.value) }); el.blur(); }
   else if (k === 'backlog') { writeDay(date, { backlog: intOrNull(el.value) }); el.blur(); }
   else if (k === 'errSubj') ui.errDraft.subj = el.value;
@@ -958,7 +1070,30 @@ $app.addEventListener('keydown', (ev) => {
 });
 
 $app.addEventListener('submit', (ev) => {
-  const f = ev.target; if (!f.matches || !f.matches('form.logform')) return;
+  const f = ev.target;
+  if (f.matches && f.matches('form.missform')) {
+    ev.preventDefault();
+    const fd = new FormData(f);
+    const note = (fd.get('note') || '').trim();
+    if (!note) { toast('Write what to review first.'); f.elements.note.focus(); return; }
+    let subj = fd.get('subj') || '__other'; if (subj === '__other') subj = fd.get('subjOther') || '';
+    const cat = fd.get('cat') || CATEGORIES[0];
+    ui.missPref = { subj: fd.get('subj') || undefined, subjOther: fd.get('subjOther') || '', cat };
+    f.elements.note.value = ''; f.elements.rw.checked = false;
+    if (document.activeElement) document.activeElement.blur();
+    store.addError({ note, subj, cat, rewatch: !!fd.get('rw'), date: f.dataset.date, closed: false });
+    toast('Added to error log.'); render(); focusSheet(); return;
+  }
+  if (f.matches && f.matches('form.erredit')) {
+    ev.preventDefault();
+    const v = ui.editVals || {}; const e = store.errors().find((x) => x.id === f.dataset.id);
+    const note = (v.note ?? (e && e.note) ?? '').trim();
+    if (!note) { toast('The note can’t be empty.'); return; }
+    if (document.activeElement) document.activeElement.blur();
+    store.updateError(f.dataset.id, { note, subj: v.subj ?? e.subj ?? '', cat: v.cat ?? e.cat });
+    ui.editErr = null; ui.editVals = null; toast('Saved.'); return;
+  }
+  if (!f.matches || !f.matches('form.logform')) return;
   ev.preventDefault();
   const st = settings(); const date = f.dataset.date; const day = dayOrFree(date);
   const fd = new FormData(f);
@@ -976,12 +1111,13 @@ $app.addEventListener('submit', (ev) => {
   if (stepKey && day.steps.some((x) => x.key === stepKey)) done[stepKey] = true;
   ui.pref[date] = { kind: isTO ? 'to' : 'set', subj: fd.get('subj') || undefined, subjOther: fd.get('subjOther') || '', bank };
   f.elements.q.value = ''; f.elements.c.value = '';
+  if (ui.formSnap) delete ui.formSnap[formKey(f)];
   if (document.activeElement) document.activeElement.blur();
   if (f.dataset.sheet) ui.sheet = null;
   writeDay(date, { sets, done });
   toast(`Saved ${c}/${q} · ${S.pct(c, q)}%${isTO ? ' TO' : ''}`);
 });
-function focusSheet() { setTimeout(() => { const i = document.querySelector('.sheet input[name="c"]'); if (i && window.innerWidth >= 900) i.focus(); }, 60); }
+function focusSheet() { setTimeout(() => { const i = document.querySelector('.sheet input[name="c"], .sheet input[name="note"]'); if (i && window.innerWidth >= 900) i.focus(); }, 60); }
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ui.sheet) { ui.sheet = null; render(); } });
 
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); ui.sheet = null; render(); });

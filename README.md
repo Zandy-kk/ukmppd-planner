@@ -1,6 +1,6 @@
-# UKMPPD Planner
+# UKNPDPD Planner Baby
 
-A personal study planner for the UKMPPD CBT, running from 1 Dec 2026 to the exam (default 28 Feb 2027).
+A personal study planner for the UKNPDPD (formerly UKMPPD) CBT, running from 1 Dec 2026 to the exam (default 28 Feb 2027).
 It's a plain HTML/CSS/JS app with no build step, hosted on GitHub Pages. Your logs are stored in Supabase so your phone and laptop stay in sync, and it keeps working offline.
 
 ## What the plan does
@@ -70,16 +70,19 @@ In **Authentication → URL Configuration**, set **Site URL** to your GitHub Pag
 
 ## Daily use (under 1 minute of logging)
 - **Steps:** tick each step when it's done. Saving a practice set or TO score ticks its step for you.
-- **Practice / TO:** tap **+ Log** (bottom right, on every screen) or use the log card on Today. Choose Practice set or TO score, enter questions and correct, then **Save**. You can log TOs before 1 Dec too.
+- **Practice / TO:** tap **+ Log** → **Score** (bottom right, on every screen) or use the log card on Today. Choose Practice set or TO score, enter questions and correct, then **Save**. You can log TOs before 1 Dec too.
 - **Tiers:** tap a tier chip (on Today, Stats or Settings) to switch Priority / Strengthen / Maintain.
 - **Theme:** the moon/sun button switches dark and light mode; Settings → Appearance has Auto. There's an optional timer on practice and TO steps.
 - **Anki:** enter cards done. Only fill in backlog if there is one.
 - **Energy:** tap 1 to 5.
-- **Error log:** one line per miss. Tap **Rewatch** on concepts you still don't get; they appear on that subject's next review day.
+- **Log a miss while doing questions:** tap **+ Log** → **Miss**, type one line, tap **Add to error log**. The sheet stays open for the next one.
+- **Error log:** one short line per miss, e.g. "Kriteria endocarditis". Tap the pencil to edit an entry.
+- **Print / PDF:** Errors → **Print / PDF**. Choose Open, Rewatch or All, group by subject or by reason, then **Print / Save PDF**. On iPhone/iPad, tap Print, then Save to Files or Share. Tap **Rewatch** on concepts you still don't get; they appear on that subject's next review day.
+- **Review today:** up to 3 open error-log items a day. Tap **Solid** (comes back in 3, 7, 14, then 30 days) or **Again** (tomorrow).
 - **Sundays:** read the weekly recap and pick next week's repair targets.
 
 ## Changing a day (Not feeling today's plan?)
-- **Swap subject:** swap today with a day of the same kind in the next 7 days. The app suggests the best options (weakest, Priority, soonest). The subject you moved is then **locked** on its new day so it can't slip again. Lecture parts always stay in order. Swapping turns off once you've ticked a step on that day (so ticks never land on the wrong subject).
+- **Swap subject:** pick one of 3 suggestions from the coming week, or **study any subject today**: if that subject has a matching day later in the plan they swap (a warning shows if today's subject moves more than a week); if not, today becomes a questions day for it. The app suggests the best options (weakest, Priority, soonest). The subject you moved is then **locked** on its new day so it can't slip again. Lecture parts always stay in order. Swapping turns off once you've ticked a step on that day (so ticks never land on the wrong subject).
 - **Just a TO today / Questions only / Light day:** today's planned work moves to the next **Sunday**, which becomes a catch-up day.
 - **Undo** is always available on the changed day.
 - **Week goals** (lecture parts, questions, TOs) sit next to "The road to CBT" on Today and warn you when lectures fall behind.
