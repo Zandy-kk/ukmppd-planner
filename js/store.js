@@ -8,6 +8,7 @@ const now = () => new Date().toISOString();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'e' + Date.now() + Math.random().toString(16).slice(2));
 
 const listeners = new Set();
+let pulledOnce = false;
 let sb = null;            // supabase client
 let user = null;          // supabase user or null
 let mode = configured ? 'cloud' : 'local';
@@ -43,6 +44,8 @@ export const store = {
   get mode() { return mode; },
   get user() { return user; },
   get status() { return mode === 'local' ? 'local' : syncStatus; },
+  // true once this device has the cloud copy (or runs local-only), so migrations never overwrite unseen settings
+  get ready() { return mode === 'local' || pulledOnce; },
   get pending() { return dirty.days.size + dirty.errors.size + (dirty.settings ? 1 : 0); },
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
@@ -165,7 +168,7 @@ export const store = {
         if (!l || r.updated_at > (l.updated_at || '')) { state.errors[r.id] = { data: r.data, deleted: r.deleted, updated_at: r.updated_at }; dirty.errors.delete(r.id); }
       }
       if (s.data && s.data.updated_at > (state.settings.updated_at || '')) { state.settings = { data: s.data.data, updated_at: s.data.updated_at }; dirty.settings = false; }
-      save(); setStatus('idle'); emit();
+      pulledOnce = true; save(); setStatus('idle'); emit();
     } catch (err) { console.warn('Pull failed', err); setStatus('error'); }
   },
 

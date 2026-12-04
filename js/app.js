@@ -1,4 +1,4 @@
-import { buildPlan, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS } from './schedule.js';
+import { buildPlan, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, events as EVENTS } from './schedule.js';
 import { store } from './store.js';
 import * as S from './stats.js';
 
@@ -173,21 +173,23 @@ function tierSelect(id, withName = false) {
 }
 const tierChip = (id) => { const t = tierOf(id, settings().tiers); return `<span class="chip ${t}"><i></i>${TIERS[t]}</span>`; };
 const accCls = (a) => (a === null || a === undefined ? '' : a >= 85 ? 'good' : a >= 70 ? 'warnc' : 'bad');
-const typeDot = (d) => ({ lecture: 'var(--rose)', practice: 'var(--str-dot)', review: 'var(--accent)', to: 'var(--ebony)', drill: 'var(--str-dot)', qonly: 'var(--str-dot)', catchup: 'var(--coffee)', light: 'var(--line2)', taper: 'var(--accent)', eve: 'var(--accent)', exam: 'var(--coffee)' }[d.type]);
+const typeDot = (d) => ({ lecture: 'var(--rose)', practice: 'var(--str-dot)', review: 'var(--accent)', to: 'var(--ebony)', drill: 'var(--str-dot)', qonly: 'var(--str-dot)', catchup: 'var(--coffee)', light: 'var(--line2)', taper: 'var(--accent)', eve: 'var(--accent)', exam: 'var(--coffee)', osce: 'var(--plum)', osceexam: 'var(--coffee)' }[d.type]);
 const short = (id) => (SUBJECT[id] ? SUBJECT[id].short : id);
 const code = (id) => (SUBJECT[id] ? SUBJECT[id].code : id);
 function dayCode(d) {
   switch (d.type) {
     case 'lecture': return esc(code(d.lecture.id) + (SUBJECT[d.lecture.id].parts.length > 1 ? ' ' + (d.lecture.part + 1) : ''));
     case 'practice': return 'Practice';
-    case 'review': case 'drill': return `${esc(code(d.subjects[0]))}<br>${esc(code(d.subjects[1]))}`;
-    case 'to': return 'TO';
+    case 'review': case 'drill': return d.afterOfficial ? `TO review<br>${esc(code(d.subjects[0]))}` : `${esc(code(d.subjects[0]))}<br>${esc(code(d.subjects[1]))}`;
+    case 'to': return d.official ? 'TO<br>official' : 'TO';
+    case 'osce': return d.osce === 'mock' ? 'OSCE<br>mock' : 'OSCE<br>prep';
+    case 'osceexam': return 'OSCE';
     case 'qonly': return `Q · ${esc((d.subjects || []).map(code).join('+'))}`;
     case 'catchup': return 'Catch-up';
     case 'light': return 'Light';
     case 'taper': return d.subjects && d.subjects[0] ? esc(code(d.subjects[0])) : 'Mixed';
     case 'eve': return 'Eve';
-    case 'exam': return 'EXAM';
+    case 'exam': return 'CBT';
   }
   return '';
 }
@@ -207,12 +209,15 @@ function viewDay(date, isToday) {
   const idx = P.findIndex((d) => d.date === date) + 1;
   const daysLeft = diffDays(live ? todayStr() : date, st.examDate);
 
-  const heading = day.type === 'lecture' ? SUBJECT[day.lecture.id].name + (SUBJECT[day.lecture.id].parts.length > 1 ? ` · part ${day.lecture.part + 1}` : '')
+  const headingX = day.afterOfficial ? `Official TO review + ${short(day.subjects[0])}` : null;
+  const heading = headingX || (day.type === 'lecture' ? SUBJECT[day.lecture.id].name + (SUBJECT[day.lecture.id].parts.length > 1 ? ` · part ${day.lecture.part + 1}` : '')
     : day.type === 'review' || day.type === 'drill' ? `${short(day.subjects[0])} + ${short(day.subjects[1])}`
-    : day.type === 'practice' ? (day.subjects.length ? `Practice · ${day.subjects.map(short).join(', ')}` : 'Practice + catch-up')
+    : day.type === 'practice' ? (day.mixed ? 'Catch-up + mixed questions' : day.subjects.length ? `Practice · ${day.subjects.map(short).join(', ')}` : 'Practice + catch-up')
     : day.type === 'qonly' ? `Questions · ${day.subjects.map(short).join(' + ')}`
     : day.type === 'catchup' ? 'Catch-up day'
-    : day.type === 'to' ? 'Full try-out' : day.type === 'light' ? 'Light day' : day.type === 'taper' ? (day.subjects[0] ? `Taper · ${short(day.subjects[0])}` : 'Taper · mixed') : day.type === 'eve' ? 'Exam eve' : 'Exam day';
+    : day.type === 'to' ? (day.official ? 'Try Out CBT · official' : 'Full try-out') : day.type === 'light' ? 'Light day' : day.type === 'taper' ? (day.subjects[0] ? `Taper · ${short(day.subjects[0])}` : 'Taper · mixed') : day.type === 'eve' ? 'CBT eve'
+    : day.type === 'osce' ? (day.osce === 'start' ? 'OSCE prep · start' : day.osce === 'mock' ? 'Mock OSCE' : 'OSCE stations')
+    : day.type === 'osceexam' ? 'OSCE day' : 'CBT day');
   const uniq = [...new Set(day.subjects || [])];
   const tiers = uniq.map((id) => tierSelect(id, uniq.length > 1)).join('');
   const chips = `${tiers}<span class="chip accent">${day.phase === 'Phase 1' ? 'Phase 1 · Material' : day.phase === 'Phase 2' ? 'Phase 2 · Practice' : day.phase}</span><span class="chip">${TYPE_LABEL[day.type]}${day.hours ? ' · ~' + fmtH(day.hours) : ''}</span>${day.ramadan ? '<span class="chip">Ramadan</span>' : ''}${day.partTime ? '<span class="chip">After 15:00</span>' : ''}`;
@@ -227,13 +232,14 @@ function viewDay(date, isToday) {
   const main = planCard(day, log, live) + (live ? recallCard() : '') + (live ? carryCard() : '') + (day.type === 'light' ? recapCard(date) : '') + weekCard(date, live);
   const realToday = freeDay(todayStr());
   const logArea = preview ? logCard(realToday, store.day(realToday.date), `Log for today · ${label(realToday.date)}`) + checkinCard(realToday, store.day(realToday.date))
-    : day.type === 'exam' ? '' : logCard(day, log) + checkinCard(day, log);
-  const side = (live ? suggestionCards() : '') + (preview ? '' : changeDayCard(day, live)) + logArea + monthCard(date);
+    : ['exam', 'osceexam'].includes(day.type) ? '' : day.type === 'osce' ? checkinCard(day, log) : logCard(day, log) + checkinCard(day, log);
+  const side = (live ? eventsCard() + suggestionCards() : '') + (preview ? '' : changeDayCard(day, live)) + logArea + monthCard(date);
   return `${hero}${banner}${journeyCard(live ? todayStr() : date)}<div class="grid"><div class="col">${main}</div><aside class="col" aria-label="Log and week">${side}</aside></div>`;
 }
 
 function planCard(day, log, live) {
-  if (day.type === 'exam') return `<section class="card"><div class="ttl">Exam day</div><p class="note">Brief warm-up only if it helps. Read the stem, commit, discriminate, move on. Good luck.</p></section>`;
+  if (day.type === 'exam') return `<section class="card"><div class="ttl">CBT day · ${esc(settings().examTime || '07:00')}</div>${eventLines(day.date)}<p class="note">Brief warm-up only if it helps. Read the stem, commit, discriminate, move on. Good luck.</p></section>`;
+  if (day.type === 'osceexam') return `<section class="card"><div class="ttl">OSCE day</div>${eventLines(day.date)}<p class="note">Greet, introduce yourself, wash hands, say each step out loud, close with education. You've practised every station. Good luck.</p></section>`;
   const req = S.required(day);
   const doneReq = req.filter((s) => S.isDone(log, s.key)).length;
   const h = S.hoursDone(day, log);
@@ -264,7 +270,7 @@ function planCard(day, log, live) {
   }).join('');
   return `<section class="card" aria-label="Today's plan">
     <div class="card-h"><span class="ttl">${live ? "Today's plan" : 'Plan'}</span><span class="meta">${doneReq} of ${req.length} done · ${fmtH(h)} logged</span></div>
-    <div class="bar" aria-hidden="true"><i style="width:${pctDone}%"></i></div>
+    <div class="bar" aria-hidden="true"><i style="width:${pctDone}%"></i></div>${eventLines(day.date)}
     <div class="steps">${rows}</div></section>`;
 }
 
@@ -376,23 +382,53 @@ function checkinCard(day, log) {
   </section>`;
 }
 
+// ---------- official dates + deadlines ----------
+function eventsOn(date) { return EVENTS(settings()).filter((e) => e.date === date); }
+function eventLines(date) {
+  const ev = eventsOn(date); if (!ev.length) return '';
+  const done = settings().eventsDone || {};
+  return `<div class="evlines">${ev.map((e) => `<div class="evl ${e.kind}"><b>${esc(e.title)}</b>${e.detail ? `<span>${esc(e.detail)}</span>` : ''}${e.action ? (done[e.id] ? '<em class="evdone">Done</em>' : `<button class="btn sm" data-act="evdone" data-id="${e.id}">Mark done</button>`) : ''}</div>`).join('')}</div>`;
+}
+function eventsCard() {
+  const today = todayStr(); const st = settings(); const done = st.eventsDone || {};
+  const all = EVENTS(st);
+  const overdue = all.filter((e) => e.action && !done[e.id] && e.date < today && diffDays(e.date, today) <= 10);
+  const soon = all.filter((e) => e.date >= today && diffDays(today, e.date) <= 21);
+  const list = [...overdue, ...soon];
+  const next = all.find((e) => e.date >= today);
+  if (!list.length && !next) return '';
+  const when = (e) => { const n = diffDays(today, e.date); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 0 ? `in ${n} days` : `${-n} day${n < -1 ? 's' : ''} ago`; };
+  const item = (e) => `<li class="ev-i ${e.kind} ${e.date < today ? 'late' : ''} ${done[e.id] ? 'done' : ''}">
+      <span class="ev-d"><b>${parse(e.date).getUTCDate()}</b>${label(e.date).split(' ')[2]}</span>
+      <span class="ev-t"><b>${esc(e.title)}</b><span>${esc(when(e))}${e.detail ? ' · ' + esc(e.detail) : ''}</span></span>
+      ${e.action ? (done[e.id] ? `<button class="ev-x on" data-act="evdone" data-id="${e.id}" aria-label="Undo: ${esc(e.action)}">${I.check(14)}</button>` : `<button class="ev-x" data-act="evdone" data-id="${e.id}" aria-label="Mark done: ${esc(e.action)}"></button>`) : ''}</li>`;
+  const body = list.length ? `<ul class="ev-list">${list.map(item).join('')}</ul>` : `<ul class="ev-list">${item(next)}</ul>`;
+  return `<section class="card" aria-label="Dates and deadlines"><div class="card-h"><span class="ttl">${list.length ? 'Coming up' : 'Next date'}</span><a class="more-link" href="#cal">Calendar →</a></div>${body}</section>`;
+}
+
 // ---------- countdown ----------
-function examMoment() {
-  const st = settings();
-  const [y, m, d] = st.examDate.split('-').map(Number);
-  const [hh, mm] = (st.examTime || '08:00').split(':').map(Number);
+function momentOf(date, time) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = (time || '07:00').split(':').map(Number);
   return new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
 }
+// The CBT until it starts, then the OSCE.
+function target() {
+  const st = settings(); const cbt = momentOf(st.examDate, st.examTime);
+  if (st.osceDate && st.osceDate > st.examDate && Date.now() >= cbt) return { what: 'OSCE', date: st.osceDate, time: st.osceTime || '07:00', at: momentOf(st.osceDate, st.osceTime) };
+  return { what: 'CBT', date: st.examDate, time: st.examTime || '07:00', at: cbt };
+}
+function examMoment() { return target().at; }
 function countdownParts() {
   const ms = Math.max(0, examMoment() - Date.now());
   return { d: Math.floor(ms / 86400000), h: Math.floor((ms % 86400000) / 3600000), m: Math.floor((ms % 3600000) / 60000), s: Math.floor((ms % 60000) / 1000), done: ms === 0 };
 }
 function countdownHTML() {
-  const st = settings(); const c = countdownParts();
+  const t = target(); const c = countdownParts();
   const u = (v, l, id) => `<div class="cu"><b id="cd-${id}">${id === 'd' ? v : pad(v)}</b><span>${l}</span></div>`;
-  return `<div class="count" role="timer" aria-label="Time to the CBT">
+  return `<div class="count" role="timer" aria-label="Time to the ${t.what}">
     <div class="cd">${u(c.d, 'days', 'd')}<i>:</i>${u(c.h, 'hours', 'h')}<i>:</i>${u(c.m, 'min', 'm')}<i>:</i>${u(c.s, 'sec', 's')}</div>
-    <div class="cd-l">until CBT · ${label(st.examDate)}, ${esc(st.examTime || '08:00')}</div></div>`;
+    <div class="cd-l">until ${t.what} · ${label(t.date)}, ${esc(t.time)}</div></div>`;
 }
 function tickCountdown() {
   const el = document.getElementById('cd-s'); if (!el) return;
@@ -413,12 +449,13 @@ function journeyCard(ref) {
     { name: 'Review', from: firstOf((d) => d.type === 'review'), cls: 'j-rev' },
     { name: 'Practice', from: firstOf((d) => d.phase === 'Phase 2'), cls: 'j-pra' },
     { name: 'Taper', from: firstOf((d) => d.phase === 'Taper'), cls: 'j-tap' },
+    { name: 'OSCE', from: firstOf((d) => d.phase === 'OSCE'), cls: 'j-osce' },
   ].filter((s) => s.from >= 0);
   segs.forEach((s, i) => { s.to = i < segs.length - 1 ? segs[i + 1].from : N; });
   const cur = segs.find((s) => idx >= s.from && idx < s.to) || segs[0];
   const pctPos = ((idx + 0.5) / N) * 100;
   return `<section class="card journey-card" aria-label="Journey and week goals"><div class="jl">
-    <div class="card-h"><span class="ttl">The road to CBT</span><span class="meta">Day ${idx + 1} of ${N} · ${Math.round(((idx + 1) / N) * 100)}% of the way</span></div>
+    <div class="card-h"><span class="ttl">The road to CBT${P.some((d) => d.type === 'osceexam') ? ' + OSCE' : ''}</span><span class="meta">Day ${idx + 1} of ${N} · ${Math.round(((idx + 1) / N) * 100)}% of the way</span></div>
     <div class="journey"><div class="jbar">${segs.map((s) => `<i class="${s.cls} ${s === cur ? 'on' : ''}" style="flex:${s.to - s.from}"></i>`).join('')}</div>
       <span class="jmark" style="left:${pctPos}%"></span></div>
     <div class="jlab">${segs.map((s) => `<span class="${s === cur ? 'on' : ''}"><i class="${s.cls}"></i>${s.name}<em>${label(P[s.from].date).replace(/^\w+ /, '')} – ${label(P[s.to - 1].date).replace(/^\w+ /, '')}</em></span>`).join('')}</div>
@@ -452,14 +489,17 @@ function weekCard(date, live) {
     const log = logs[dt] || {}; const d = materialize(pd, log);
     const req = S.required(d); const n = req.filter((s) => S.isDone(log, s.key)).length;
     let stat;
-    if (d.type === 'exam') stat = '<span class="ws ex">Exam</span>';
+    if (d.type === 'exam') stat = '<span class="ws ex">CBT</span>';
+    else if (d.type === 'osceexam') stat = '<span class="ws ex">OSCE</span>';
     else if (dt < today) stat = n === req.length && req.length ? `<span class="ws ok">${I.check(12)}</span>` : n ? `<span class="ws part">${n}/${req.length}</span>` : '<span class="ws miss">—</span>';
     else if (dt === today) stat = `<span class="ws now">${n ? n + '/' + req.length : 'Today'}</span>`;
     else stat = `<span class="ws fut">${d.hours ? '~' + fmtH(d.hours).replace(' 0 m', '') : ''}</span>`;
     const what = d.type === 'lecture' ? `${code(d.lecture.id)}${SUBJECT[d.lecture.id].parts.length > 1 ? ' ' + (d.lecture.part + 1) : ''}`
-      : d.type === 'review' || d.type === 'drill' ? `${code(d.subjects[0])} + ${code(d.subjects[1])}`
+      : d.afterOfficial ? `official TO review + ${code(d.subjects[0])}`
+      : d.type === 'review' || d.type === 'drill' ? `${code(d.subjects[0])} + ${code(d.subjects[1])}${d.osceWed !== undefined ? ' + OSCE' : ''}`
       : d.type === 'practice' ? d.subjects.map(code).join(', ') || 'Catch-up'
-      : d.type === 'taper' ? (d.subjects[0] ? code(d.subjects[0]) : 'Mixed') : '';
+      : d.type === 'taper' ? (d.subjects[0] ? code(d.subjects[0]) : 'Mixed')
+      : d.type === 'to' && d.official ? 'official' : d.type === 'osce' ? (d.osce === 'mock' ? 'mock' : d.osce === 'start' ? 'start' : 'stations') : '';
     return `<a class="wrow ${dt === date ? 'sel' : ''} ${dt === today ? 'today' : ''}" href="#day/${dt}">
       <span class="wd2"><b>${dl[0]}</b>${dl[1]}</span>
       <span class="wt"><i style="background:${typeDot(d)}"></i><span><b>${TYPE_LABEL[d.type]}</b>${what ? ' · ' + esc(what) : ''}</span></span>${stat}</a>`;
@@ -480,9 +520,10 @@ function monthCard(date) {
     if (!pd) { cells += `<span class="mc out">${n}</span>`; continue; }
     const d = materialize(pd, logs[dt]); counts[d.type] = (counts[d.type] || 0) + 1;
     const lg = logs[dt]; const ok = lg && lg.done && Object.values(lg.done).some(Boolean);
-    cells += `<a class="mc t-${d.type} ${dt === today ? 'today' : ''} ${dt === date ? 'sel' : ''}" href="#day/${dt}" aria-label="${label(dt)}: ${esc(d.title)}">${n}${ok ? '<i></i>' : ''}</a>`;
+    const ev = eventsOn(dt);
+    cells += `<a class="mc t-${d.type} ${d.official ? 'official' : ''} ${ev.length ? 'has-ev' : ''} ${dt === today ? 'today' : ''} ${dt === date ? 'sel' : ''}" href="#day/${dt}" aria-label="${label(dt)}: ${esc(d.title)}${ev.map((e) => ' · ' + esc(e.title)).join('')}">${n}${ok ? '<i></i>' : ''}</a>`;
   }
-  const sum = [['lecture', 'lecture'], ['practice', 'practice'], ['review', 'review'], ['to', 'TO'], ['drill', 'drill'], ['taper', 'taper']].filter(([k]) => counts[k]).map(([k, l]) => `${counts[k]} ${l}`).join(' · ');
+  const sum = [['lecture', 'lecture'], ['practice', 'practice'], ['review', 'review'], ['to', 'TO'], ['drill', 'drill'], ['taper', 'taper'], ['osce', 'OSCE prep']].filter(([k]) => counts[k]).map(([k, l]) => `${counts[k]} ${l}`).join(' · ');
   return `<section class="card" aria-label="This month"><div class="card-h"><span class="ttl">${monthName(mo - 1)}</span><a class="more-link" href="#cal">Full calendar →</a></div>
     <div class="mini-cal">${cells}</div><div class="meta">${sum}</div></section>`;
 }
@@ -528,7 +569,7 @@ function heatmapCard() {
       const dt = addDays(ws0, w * 7 + i); const c = byDate[dt];
       if (!c) { col += '<span class="hm none"></span>'; continue; }
       const tip = `${label(dt)} · ${TYPE_LABEL[c.type]}${c.lvl >= 0 ? ` · ${fmtH(c.hours)}${c.score !== null ? ` · ${Math.round(c.score * 100)}% of steps` : ''}` : ''}`;
-      col += `<a class="hm l${c.lvl < 0 ? 'f' : c.lvl} ${dt === today ? 'today' : ''} ${c.type === 'exam' ? 'exam' : ''}" href="#day/${dt}" title="${esc(tip)}" aria-label="${esc(tip)}"></a>`;
+      col += `<a class="hm l${c.lvl < 0 ? 'f' : c.lvl} ${dt === today ? 'today' : ''} ${c.type === 'exam' || c.type === 'osceexam' ? 'exam' : ''}" href="#day/${dt}" title="${esc(tip)}" aria-label="${esc(tip)}"></a>`;
     }
     const first = addDays(ws0, w * 7);
     cols += `<div class="hmc"><span class="hml">${w === 0 || first.slice(8) <= '07' ? label(first).split(' ')[2] : ''}</span>${col}</div>`;
@@ -570,7 +611,7 @@ function nextBuffer(date) {
 }
 function changeDayCard(day, live) {
   const today = todayStr();
-  if (day.date < today || ['exam', 'eve', 'taper', 'catchup'].includes(day.type)) return '';
+  if (day.date < today || day.locked || ['exam', 'eve', 'taper', 'catchup', 'osce', 'osceexam'].includes(day.type)) return '';
   const st = settings();
   const head = `<div class="card-h"><span class="ttl">${live ? 'Not feeling today’s plan?' : 'Change this day'}</span></div>`;
   // Already changed: show what happened + undo.
@@ -643,8 +684,9 @@ function dayName(d) {
 
 function viewAfter() {
   const st = settings(); const tos = S.toResults(store.allDays());
-  return `<section class="hero"><div><div class="eyebrow">After the exam</div><h1 class="h1">The plan ended ${label(st.examDate, { long: true })}</h1></div></section>
-    <section class="card"><p class="note">You logged ${tos.length} TOs${tos.length ? `, last score ${tos[tos.length - 1].acc}%` : ''}. If your exam date moved, change it in <a href="#settings">Settings</a> and the plan rebuilds.</p></section>`;
+  const P = plan(); const end = P[P.length - 1].date;
+  return `<section class="hero"><div><div class="eyebrow">After the exams</div><h1 class="h1">You did it. The plan ended ${label(end, { long: true })}</h1></div></section>
+    <section class="card"><p class="note">You logged ${tos.length} TOs${tos.length ? `, last score ${tos[tos.length - 1].acc}%` : ''}. Results are announced ${label('2027-03-31', { long: true })}. If a date moved, change it in <a href="#settings">Settings</a> and the plan rebuilds.</p></section>`;
 }
 
 // ---------- Calendar ----------
@@ -662,13 +704,14 @@ function viewCalendar() {
       if (!pd) { cells += `<div class="cell empty"><span class="n">${n}</span></div>`; continue; }
       const lg = logs[date] || {}; const d = materialize(pd, lg);
       const ok = lg.done && Object.values(lg.done).some(Boolean);
-      cells += `<a class="cell t-${d.type} ${date === today ? 'today' : ''} ${date < today ? 'past' : ''}" href="#day/${date}" aria-label="${label(date)}: ${esc(d.title)}"><span class="n">${n}</span><span class="c">${dayCode(d)}</span>${ok ? '<span class="ok" aria-hidden="true"></span>' : ''}${d.moved || d.mode ? '<span class="mv" aria-hidden="true">↔</span>' : ''}</a>`;
+      const ev = eventsOn(date);
+      cells += `<a class="cell t-${d.type} ${d.official ? 'official' : ''} ${date === today ? 'today' : ''} ${date < today ? 'past' : ''}" href="#day/${date}" aria-label="${label(date)}: ${esc(d.title)}${ev.map((e) => ' · ' + esc(e.title)).join('')}">${ev.length ? `<span class="ev" title="${esc(ev.map((e) => e.title).join(' · '))}" aria-hidden="true"></span>` : ''}<span class="n">${n}</span><span class="c">${dayCode(d)}</span>${ok ? '<span class="ok" aria-hidden="true"></span>' : ''}${d.moved || d.mode ? '<span class="mv" aria-hidden="true">↔</span>' : ''}</a>`;
     }
     return `<section class="card"><span class="ttl">${monthName(mo - 1)} ${y}</span><div class="cal">${cells}</div></section>`;
   }).join('');
   const c = P.reduce((a, d) => { a[d.type] = (a[d.type] || 0) + 1; return a; }, {});
   const lg = (cls, txt) => `<span class="chip"><span class="sw ${cls}"></span>${txt}</span>`;
-  const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}<span class="chip"><span class="dot"></span>Logged</span></div>`;
+  const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}${c.osce ? lg('t-osce', `OSCE prep ${c.osce}`) : ''}<span class="chip"><span class="evk" aria-hidden="true"></span>Deadline / event</span><span class="chip"><span class="dot"></span>Logged</span></div>`;
   return `<section class="hero"><div><div class="eyebrow">Calendar</div><h1 class="h1">${P.length} days</h1><div class="meta" style="margin-bottom:12px">${label(P[0].date, { long: true })} → ${label(P[P.length - 1].date, { long: true })}</div>${legend}</div></section><div class="months">${body}</div>`;
 }
 
@@ -843,7 +886,10 @@ function viewSettings() {
       </section>
       <section class="card"><span class="ttl">Exam</span>
         ${row('examDate', 'Exam date', 'The 7-day taper follows it', 'date', st.examDate)}
-        ${row('examTime', 'Start time', 'Used by the countdown', 'time', st.examTime || '08:00')}
+        ${row('examTime', 'CBT start time', 'Used by the countdown', 'time', st.examTime || '07:00')}
+        ${row('officialTO', 'Official Try Out', 'Light day before, deep review after', 'date', st.officialTO || '')}
+        ${row('osceDate', 'OSCE date', 'Prep days run from the day after the CBT', 'date', st.osceDate || '')}
+        ${row('osceTime', 'OSCE start time', 'The countdown switches to it after the CBT', 'time', st.osceTime || '07:00')}
       </section>
       <section class="card"><span class="ttl">Phases</span>
         ${row('materialEnd', 'Lectures end', 'Practice-only after this', 'date', st.materialEnd)}
@@ -854,7 +900,7 @@ function viewSettings() {
         ${row('toQuestions', 'TO questions', '', 'number', st.toQuestions, 'inputmode="numeric" min="1"')}
         ${row('toMinutes', 'TO minutes', '', 'number', st.toMinutes, 'inputmode="numeric" min="1"')}
         ${row('ankiTarget', 'Anki per day', 'Full study days', 'number', st.ankiTarget, 'inputmode="numeric" min="0"')}
-        <p class="meta" style="margin:0">${P.length} days · ${c.lecture || 0} lecture · ${c.practice || 0} practice · ${c.review || 0} review · ${c.to || 0} TO · ${c.drill || 0} drill · ${c.light || 0} light</p>
+        <p class="meta" style="margin:0">${P.length} days · ${c.lecture || 0} lecture · ${c.practice || 0} practice · ${c.review || 0} review · ${c.to || 0} TO · ${c.drill || 0} drill · ${c.light || 0} light${c.osce ? ` · ${c.osce} OSCE prep` : ''}</p>
         ${Object.keys(st.overrides || {}).length ? '<button class="btn" data-act="clearov" style="align-self:flex-start">Undo all day changes</button>' : ''}
       </section>
     </div>
@@ -943,6 +989,7 @@ $app.addEventListener('click', async (ev) => {
     }
     case 'sheet': ui.sheet = { date: todayStr() }; render(); focusSheet(); break;
     case 'sheetclose': ui.sheet = null; render(); break;
+    case 'evdone': { const d = { ...(settings().eventsDone || {}) }; d[el.dataset.id] = !d[el.dataset.id]; if (!d[el.dataset.id]) delete d[el.dataset.id]; store.updateSettings({ eventsDone: d }); toast(d[el.dataset.id] ? 'Marked done.' : 'Marked not done.'); break; }
     case 'sheettab': ui.sheet = { ...ui.sheet, tab: el.dataset.v }; render(); focusSheet(); break;
     case 'print': location.hash = '#print'; break;
     case 'printf': ui.print[el.dataset.k] = el.dataset.v; render(); break;
@@ -1053,9 +1100,10 @@ $app.addEventListener('change', async (ev) => {
   } else if (k.startsWith('set-')) {
     const id = k.slice(4); let v = el.value;
     if (['toQuestions', 'toMinutes', 'ankiTarget'].includes(id)) { v = intOrNull(v); if (!v) return; }
-    else if (id === 'examTime') { if (!/^\d{2}:\d{2}$/.test(v)) return; }
+    else if (id === 'examTime' || id === 'osceTime') { if (!/^\d{2}:\d{2}$/.test(v)) return; }
     else if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-    if (id === 'examDate' && v <= DEFAULT_SETTINGS.fullTimeStart) { toast('The exam date must be after 25 Dec.'); return; }
+    if (id === 'examDate' && v <= settings().materialEnd) { toast('The exam date must be after the lectures end.'); return; }
+    if (id === 'osceDate' && v <= settings().examDate) { toast('The OSCE must come after the CBT.'); return; }
     store.updateSettings({ [id]: v }); toast('Saved. The plan has been rebuilt.');
   } else if (k === 'import') {
     const file = el.files && el.files[0]; if (!file) return;
@@ -1121,10 +1169,33 @@ function focusSheet() { setTimeout(() => { const i = document.querySelector('.sh
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ui.sheet) { ui.sheet = null; render(); } });
 
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); ui.sheet = null; render(); });
-store.subscribe(render);
+// One-time move to the final UKNPDPD timeline (CBT 14 Feb 07:00, OSCE 20 Feb), after the cloud copy is in.
+function migrate() {
+  if (!store.ready || migrating) return;
+  const cur = store.settings();
+  if ((cur.planVersion || 1) >= PLAN_VERSION) return;
+  migrating = true;
+  // Keep your swaps, day changes and overrides only where the day itself is unchanged by the new dates.
+  const bare = { ...cur, swaps: [], modes: {}, overrides: {} };
+  const oldP = buildPlan({ ...DEFAULT_SETTINGS, fullTimeStart: '2026-12-25', materialEnd: '2027-01-17', examDate: '2027-02-28', examTime: '08:00', officialTO: '', osceDate: '', firstTO: '2026-01-01', ...bare });
+  const newP = buildPlan({ ...DEFAULT_SETTINGS, ...bare, ...TIMELINE_V2 });
+  const key = (d) => d && JSON.stringify([d.type, d.subjects || [], d.lecture ? d.lecture.key : null, !!d.locked]);
+  const o = Object.fromEntries(oldP.map((d) => [d.date, key(d)])), n = Object.fromEntries(newP.map((d) => [d.date, key(d)]));
+  const same = (dt) => o[dt] && o[dt] === n[dt];
+  const swaps = (cur.swaps || []).filter((x) => same(x.a) && same(x.b));
+  const modes = Object.fromEntries(Object.entries(cur.modes || {}).filter(([dt]) => same(dt)));
+  const overrides = Object.fromEntries(Object.entries(cur.overrides || {}).filter(([dt]) => same(dt)));
+  const dropped = (cur.swaps || []).length - swaps.length + Object.keys(cur.modes || {}).length - Object.keys(modes).length + Object.keys(cur.overrides || {}).length - Object.keys(overrides).length;
+  store.updateSettings({ ...TIMELINE_V2, swaps, modes, overrides });
+  migrating = false;
+  setTimeout(() => toast(`Plan updated to the final timeline: CBT Sun 14 Feb, 07:00.${dropped ? ` ${dropped} day change${dropped > 1 ? 's' : ''} no longer fit and ${dropped > 1 ? 'were' : 'was'} reset.` : ''}`), 400);
+}
+let migrating = false;
+store.subscribe(() => { migrate(); render(); });
 
 (async () => {
   const { needsSignIn } = await store.init();
+  migrate();
   if (needsSignIn) viewSignIn(); else render();
   setInterval(() => { if (route().view === 'today' && !ui.timer) render(); }, 5 * 60 * 1000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});

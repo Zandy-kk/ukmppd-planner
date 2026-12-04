@@ -142,7 +142,7 @@ export function suggestions(plan, logs, settings, today, materialize) {
   const dismissed = settings.dismissed || {};
   const tiers = settings.tiers || {};
   const wk = weekStart(today);
-  const exam = plan.length ? plan[plan.length - 1].date : today;
+  const ex = plan.find((d) => d.type === 'exam'); const exam = ex ? ex.date : plan.length ? plan[plan.length - 1].date : today;
 
   // 1. Tier moves from rolling accuracy.
   subjectStats(logs, tiers).forEach((s) => {

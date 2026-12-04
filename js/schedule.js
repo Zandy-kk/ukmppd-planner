@@ -29,10 +29,14 @@ export const partLabel = (id, i) => (SUBJECT[id].parts.length > 1 ? `${SUBJECT[i
 
 export const DEFAULT_SETTINGS = {
   startDate: '2026-12-01',
-  fullTimeStart: '2026-12-25',
-  materialEnd: '2027-01-17',
-  examDate: '2027-02-28',
-  examTime: '08:00',
+  fullTimeStart: '2026-12-21',
+  materialEnd: '2027-01-07',
+  examDate: '2027-02-14',
+  examTime: '07:00',
+  firstTO: '2027-01-01',      // no full TOs before this date
+  officialTO: '2027-01-24',   // Try Out CBT resmi
+  osceDate: '2027-02-20',
+  osceTime: '07:00',
   ramadanStart: '2027-02-08',
   ramadanEnd: '2027-03-09',
   toQuestions: 150,
@@ -42,6 +46,35 @@ export const DEFAULT_SETTINGS = {
 
 // Lecture order: Priority + Strengthen in December, Maintain after Dec 25.
 const LECTURE_ORDER = ['CARD', 'HEMA', 'ENDO', 'DERM', 'GI', 'INF', 'NEPH', 'NEURO', 'OBGYN', 'PED', 'PULM', 'RHEUM', 'SURG', 'ENT', 'FOR', 'OPH', 'PSY', 'PH'];
+// Settings saved before the final timeline (Dec 2026) get these dates once.
+export const PLAN_VERSION = 2;
+export const TIMELINE_V2 = { fullTimeStart: '2026-12-21', materialEnd: '2027-01-07', examDate: '2027-02-14', examTime: '07:00', officialTO: '2027-01-24', osceDate: '2027-02-20', osceTime: '07:00', planVersion: 2 };
+
+// Official dates and admin deadlines (UKNPDPD Periode 1, Feb 2027). action = something to tick off.
+export function events(st = DEFAULT_SETTINGS) {
+  const s = { ...DEFAULT_SETTINGS, ...st };
+  return [
+    { id: 'reg-open', date: '2027-01-11', title: 'UKNPDPD registration opens', detail: 'Open 11–20 Jan', kind: 'admin', action: 'Register for UKNPDPD' },
+    { id: 'to-reg', date: '2027-01-15', title: 'Last day to register for Try Out CBT', detail: 'The Try Out itself is 24 Jan', kind: 'admin', action: 'Register for the Try Out' },
+    { id: 'reg-close', date: '2027-01-20', title: 'UKNPDPD registration closes', detail: 'Invoices go out 11–20 Jan', kind: 'admin' },
+    { id: 'pay', date: '2027-01-22', title: 'Payment deadline', detail: 'Pay the UKNPDPD invoice', kind: 'admin', action: 'Pay the invoice' },
+    { id: 'to-off', date: s.officialTO, title: 'Try Out CBT (official)', detail: 'Treat it as the real exam', kind: 'exam' },
+    { id: 'conn-cbt', date: '2027-02-10', title: 'CBT connection test', detail: 'Device, network, login', kind: 'admin', action: 'Do the CBT connection test' },
+    { id: 'cbt', date: s.examDate, title: 'CBT UKNPDPD', detail: `Starts ${s.examTime || '07:00'}`, kind: 'exam' },
+    { id: 'conn-osce', date: '2027-02-17', title: 'OSCE connection test', detail: 'Check the setup with the committee', kind: 'admin', action: 'Do the OSCE connection test' },
+    { id: 'osce', date: s.osceDate || '2027-02-20', title: 'OSCE UKNPDPD', detail: 'Held 20–22 Feb', kind: 'exam' },
+    { id: 'result', date: '2027-03-31', title: 'Results announced', detail: '', kind: 'info' },
+  ];
+}
+
+export const OSCE_WED = [
+  ['Anamnesis + communication', 'History-taking template, patient education scripts, prescription format'],
+  ['Physical exam', 'Cardio-pulmo, abdomen and neuro exam · say each step out loud'],
+  ['ObGyn + pediatrics stations', 'Leopold, ANC, growth charts, immunisation, neonatal checks'],
+  ['Procedures', 'Suturing, IV line, catheter, NGT, BLS, injections'],
+];
+const OSCE_GROUPS = ['Cardio, pulmo, GI, nephro-uro', 'Neuro, musculoskeletal, psych, eye, ENT, skin', 'ObGyn, pediatrics, endo, hema-infectious, public health'];
+
 export const LECTURE_PARTS = LECTURE_ORDER.flatMap((id) => SUBJECT[id].parts.map((h, i) => ({ id, part: i, hours: h, key: `${id}#${i}` })));
 
 // ---------- date helpers ('YYYY-MM-DD' strings, no time zones) ----------
@@ -129,6 +162,12 @@ function stepsFor(day, st) {
     }
     case 'practice': {
       const per = day.partTime ? '30–40 Q' : '50 Q';
+      if (day.mixed) return [
+        S_('carry', 'Clear anything carried over', 'Unfinished parts or sets from this week first', 1, 'other', { optional: true }),
+        S_('mixq', 'Mixed questions · this week’s subjects', `${Math.max(2, day.subjects.length) * 25}–${Math.max(2, day.subjects.length) * 30} Q, shuffled`, Math.max(2, day.subjects.length) * 0.6, 'practice'),
+        S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', 1.25, 'review'),
+        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+      ];
       return [
         ...day.subjects.map((id) => S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, per, day.partTime ? 0.6 : 1, 'practice', { subj: id })),
         S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', day.partTime ? 0.75 : 1.5, 'review'),
@@ -146,14 +185,33 @@ function stepsFor(day, st) {
       ];
     case 'to': {
       const toH = st.toMinutes / 60;
+      if (day.official) return [
+        S_('to', 'Try Out CBT · official', 'Exam conditions: on time, phone away, no pausing', toH, 'to'),
+        S_('torev', 'First pass: flag misses + guesses', 'Deep review is tomorrow · just note the themes', 1.25, 'review'),
+        S_('anki', 'Anki · due cards', 'Then rest', 0.5, 'anki'),
+      ];
       return [
-        S_('to', `Full TO · ${st.toQuestions} Q`, `${st.toMinutes} min · locked sections, no going back`, toH, 'to'),
+        S_('to', `Full TO · ${st.toQuestions} Q`, `Start ${st.examTime || '07:00'} like the real CBT · ${st.toMinutes} min, no going back`, toH, 'to'),
         S_('torev', 'Review misses + guesses', 'Same day · pick your top 3 repair themes', ram ? 1.75 : 2.5, 'review'),
         S_('rev', 'Error log', 'One-line rule per miss · flag “rewatch” items', ram ? 0.5 : 0.75, 'review'),
         S_('anki', 'Anki · due cards', 'No new cards on TO days', 0.5, 'anki'),
       ];
     }
     case 'drill':
+      if (day.afterOfficial) return [
+        S_('otrev', 'Deep review of the official TO', 'Every miss and guess → one-line rule in the error log', ram ? 2 : 2.5, 'review'),
+        S_('tiers', 'Re-sort your tiers', 'Stats → move subjects to Priority / Strengthen / Maintain from the result', 0.25, 'other'),
+        S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, '50–60 Q', 1.25, 'practice', { subj: day.subjects[0] }),
+        S_('rev', 'Review + error log', '', 1, 'review'),
+        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+      ];
+      if (day.osceWed !== undefined) { const [t, dt] = OSCE_WED[day.osceWed]; return [
+        S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, ram ? '40 Q' : '50 Q', 1, 'practice', { subj: day.subjects[0] }),
+        S_(`q:${day.subjects[1]}`, `Practice questions · ${SUBJECT[day.subjects[1]].short}`, ram ? '40 Q' : '50 Q', 1, 'practice', { subj: day.subjects[1] }),
+        S_('rev', 'Review + error log', '5–10 min lookups only', 1.25, 'review'),
+        S_('osce', `OSCE practice · ${t}`, `${dt} · with your partner, use a checklist`, 2, 'other'),
+        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+      ]; }
       return [
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, ram ? '40–50 Q' : '60 Q', ram ? 0.9 : 1.25, 'practice', { subj: day.subjects[0] }),
         S_(`q:${day.subjects[1]}`, `Practice questions · ${SUBJECT[day.subjects[1]].short}`, ram ? '40–50 Q' : '60 Q', ram ? 0.9 : 1.25, 'practice', { subj: day.subjects[1] }),
@@ -183,6 +241,25 @@ function stepsFor(day, st) {
         S_('retest', 'Error-log retrieval', 'Top corrections, out loud', 0.75, 'other'),
         S_('anki', 'Anki · due only', '', 0.5, 'anki'),
       ];
+    case 'osce':
+      if (day.osce === 'start') return [
+        S_('rest', 'Rest first', 'Sleep in, no studying this morning · the CBT is done', 0, 'other', { optional: true }),
+        S_('chk', 'Read through your OSCE checklists', 'Anamnesis, physical exam, procedures, prescriptions', 1.5, 'other'),
+        S_('plan', 'Plan stations with your partner', 'Split the systems over the next days, book times', 0.5, 'other'),
+        S_('rx', 'Prescription warm-up', 'Write 5 prescriptions from memory, check the format', 0.5, 'other'),
+      ];
+      if (day.osce === 'mock') return [
+        S_('mock', 'Full mock OSCE · timed', 'Every station back to back, 15 min each, partner scores with the checklist', 2.5, 'other'),
+        S_('fix', 'Fix your weakest stations', 'Redo the two lowest scores', 1, 'other'),
+        S_('logi', 'Gear + logistics', 'Stethoscope, white coat, ID, exam card, route, timing', 0.5, 'other'),
+        S_('sleep', 'Stop early, sleep on time', '', 0, 'other', { optional: true }),
+      ];
+      return [
+        S_('warm', 'Warm-up checklist', `Today: ${day.group}`, 0.5, 'other'),
+        S_('stations', 'Timed stations with your partner', '6–8 stations, 15 min each, swap roles, score with the checklist', 3, 'other'),
+        S_('rx', 'Prescriptions + education scripts', 'For each of today’s diagnoses', 1, 'other'),
+        S_('fix', 'Redo your weakest station', '', 0.75, 'other'),
+      ];
     case 'eve':
       return [
         S_('skim', 'Skim your error log', 'Top corrections only', 0.75, 'other'),
@@ -198,9 +275,9 @@ function targetsFor(day, st, f = 1) {
   let q = [0, 0];
   switch (day.type) {
     case 'lecture': q = day.partTime ? r(15, 30) : r(60, 80); break;
-    case 'practice': q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 50, day.subjects.length * 50); break;
+    case 'practice': if (day.mixed) { const n = Math.max(2, day.subjects.length); q = r(n * 25, n * 30); break; } q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 50, day.subjects.length * 50); break;
     case 'review': q = r(100, 120); break;
-    case 'drill': q = day.ramadan ? r(80, 100) : r(110, 130); break;
+    case 'drill': q = day.afterOfficial ? r(50, 60) : day.osceWed !== undefined ? r(80, 100) : day.ramadan ? r(80, 100) : r(110, 130); break;
     case 'to': q = [st.toQuestions, st.toQuestions]; break;
     case 'light': q = [20, 30]; break;
     case 'taper': q = [40, 60]; break;
@@ -219,7 +296,7 @@ function catchupSteps(day, st) {
 // Days you could swap with: same kind of day, within the next 7 days, not already moved.
 export function swapOptions(plan, date) {
   const D = plan.find((d) => d.date === date);
-  if (!D || D.moved || !['lecture', 'review', 'drill', 'practice'].includes(D.type)) return [];
+  if (!D || D.moved || D.locked || D.mixed || !['lecture', 'review', 'drill', 'practice'].includes(D.type)) return [];
   const partDate = (key) => (plan.find((x) => x.lecture && x.lecture.key === key) || {}).date;
   // A lecture part must stay after its earlier part and before its later part.
   const inOrder = (L, newDate) => {
@@ -228,8 +305,9 @@ export function swapOptions(plan, date) {
     const next = SUBJECT[L.id].parts.length > L.part + 1 ? partDate(`${L.id}#${L.part + 1}`) : null;
     return (!prev || prev < newDate) && (!next || next > newDate);
   };
-  const taper = addDays(plan[plan.length - 1].date, -6);
-  return plan.filter((d) => d.date > date && d.date < taper && d.type === D.type && !d.moved && !d.mode
+  const ex = plan.find((x) => x.type === 'exam');
+  const taper = addDays(ex ? ex.date : plan[plan.length - 1].date, -6);
+  return plan.filter((d) => d.date > date && d.date < taper && d.type === D.type && !d.moved && !d.mode && !d.locked && !d.mixed && (d.osceWed !== undefined) === (D.osceWed !== undefined)
     && JSON.stringify(d.subjects) !== JSON.stringify(D.subjects)
     && (D.type !== 'lecture' || (inOrder(D.lecture, d.date) && inOrder(d.lecture, D.date))));
 }
@@ -249,13 +327,24 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   let lecIdx = 0, pending = [], lectured = {}, reviewDays = [];
   const lastSatBeforeCut = addDays(st.materialEnd, -((dow(st.materialEnd) + 1) % 7));
 
-  for (let d = st.startDate; d <= exam; d = addDays(d, 1)) {
+  const lastDay = st.osceDate && st.osceDate > exam && diffDays(exam, st.osceDate) <= 14 ? st.osceDate : exam;
+  for (let d = st.startDate; d <= lastDay; d = addDays(d, 1)) {
     const w = dow(d);
     const ramadan = inRange(d, st.ramadanStart, st.ramadanEnd);
     const partTime = d < st.fullTimeStart;
     let day = { date: d, ramadan, partTime };
 
     if (d === exam) day = { ...day, type: 'exam', phase: 'Exam', title: 'CBT exam day' };
+    else if (d > exam) {
+      const n = diffDays(exam, d); const total = diffDays(exam, st.osceDate) - 1;
+      if (d === st.osceDate) day = { ...day, type: 'osceexam', phase: 'OSCE', locked: true, title: 'OSCE exam day' };
+      else if (n === 1) day = { ...day, type: 'osce', phase: 'OSCE', locked: true, osce: 'start', title: 'OSCE prep · rest + checklists' };
+      else if (n === total) day = { ...day, type: 'osce', phase: 'OSCE', locked: true, osce: 'mock', title: 'OSCE prep · full mock + logistics' };
+      else { const g = OSCE_GROUPS[(n - 2) % OSCE_GROUPS.length]; day = { ...day, type: 'osce', phase: 'OSCE', locked: true, osce: 'stations', group: g, title: `OSCE stations · ${g}` }; }
+    }
+    else if (st.officialTO && d === st.officialTO && d < taperStart) day = { ...day, type: 'to', official: true, locked: true, phase: d <= st.materialEnd ? 'Phase 1' : 'Phase 2', title: 'Try Out CBT (official)' };
+    else if (st.officialTO && d === addDays(st.officialTO, -1) && d > st.materialEnd && d < taperStart) day = { ...day, type: 'light', preOfficial: true, locked: true, phase: 'Phase 2', title: 'Light day · rest before the official TO' };
+    else if (st.officialTO && d === addDays(st.officialTO, 1) && d > st.materialEnd && d < taperStart && w !== 0) day = { ...day, type: 'drill', afterOfficial: true, locked: true, phase: 'Phase 2', subjects: [], title: 'Official TO review + drill' };
     else if (d === addDays(exam, -1)) day = { ...day, type: 'eve', phase: 'Taper', title: 'Exam eve · light review + logistics' };
     else if (d >= taperStart) {
       const pri = LECTURE_ORDER.filter((id) => tierOf(id, tiers) === 'P');
@@ -272,8 +361,11 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
         day = { ...day, type: 'practice', phase: 'Phase 1', subjects: pending.slice(), title: pending.length ? `Practice day · ${pending.map((s) => SUBJECT[s].short).join(', ')}` : 'Practice day · catch-up' };
         if (!pending.length) day.subjects = [];
         pending = [];
-      } else if (!partTime && isSat && d !== lastSatBeforeCut) {
+      } else if (!partTime && isSat && d !== lastSatBeforeCut && d >= st.firstTO) {
         day = { ...day, type: 'to', phase: 'Phase 1', title: 'Full TO + review' };
+      } else if (!partTime && isSat && d !== lastSatBeforeCut) {
+        const wk = days.filter((x) => x.date > addDays(d, -7) && x.type === 'lecture').map((x) => x.lecture.id).filter((x, i, a) => a.indexOf(x) === i);
+        day = { ...day, type: 'practice', phase: 'Phase 1', mixed: true, subjects: wk, title: wk.length ? `Catch-up + mixed questions · ${wk.map((x) => SUBJECT[x].short).join(', ')}` : 'Catch-up + mixed questions' };
       } else if (lecIdx < LECTURE_PARTS.length) {
         const L = LECTURE_PARTS[lecIdx++];
         day = { ...day, type: 'lecture', phase: 'Phase 1', lecture: L, subjects: [L.id], title: `Lecture · ${SUBJECT[L.id].name}${SUBJECT[L.id].parts.length > 1 ? ` part ${L.part + 1}` : ''}` };
@@ -296,7 +388,8 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   const slots = pairUp(reviewSlots(tiers, reviewDays.length * 2));
   let flexI = 0;
   const flex = (avoid) => {
-    const pool = weakest.length ? weakest : LECTURE_ORDER.filter((id) => tierOf(id, tiers) === 'P');
+    let pool = weakest.length ? weakest : LECTURE_ORDER.filter((id) => tierOf(id, tiers) === 'P');
+    if (pool.length < 2) pool = LECTURE_ORDER.filter((id) => tierOf(id, tiers) !== 'M').concat(LECTURE_ORDER).filter((x, i, a) => a.indexOf(x) === i);
     for (let k = 0; k < pool.length; k++) { const c = pool[(flexI + k) % pool.length]; if (c !== avoid) { flexI = (flexI + k + 1) % pool.length; return c; } }
     return pool[0] || 'CARD';
   };
@@ -312,20 +405,23 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   const dq = drillQueue(tiers);
   const dpairs = pairUp(Array.from({ length: days.filter((x) => x.type === 'drill').length * 2 }, (_, i) => dq[i % dq.length]));
   days.filter((x) => x.type === 'drill').forEach((day, i) => { day.subjects = dpairs[i]; day.title = `Drill · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}`; });
+  // Weekly OSCE practice on Wednesday drill days once the material is done.
+  if (st.osceDate) days.filter((x) => x.type === 'drill' && dow(x.date) === 3 && !x.afterOfficial).forEach((day, i) => { day.osceWed = i % OSCE_WED.length; });
 
   // ---------- your changes: swaps (within 7 days) and "change today" modes ----------
   const byDate = Object.fromEntries(days.map((d) => [d.date, d]));
-  const content = (d) => ({ type: d.type, subjects: (d.subjects || []).slice(), lecture: d.lecture || null, title: d.title, flex: d.flex });
+  const content = (d) => ({ type: d.type, subjects: (d.subjects || []).slice(), lecture: d.lecture || null, title: d.title, flex: d.flex, ...(d.osceWed !== undefined ? { osceWed: d.osceWed } : {}) });
   (st.swaps || []).forEach(({ a, b }) => {
     const A = byDate[a], B = byDate[b]; if (!A || !B) return;
     const ca = content(A), cb = content(B);
+    delete ca.osceWed; delete cb.osceWed; // OSCE topics stay in their weekly order
     Object.assign(A, cb, { moved: { from: b } }); Object.assign(B, ca, { moved: { from: a } });
   });
   const modes = st.modes || {};
   const buffers = {};
   Object.keys(modes).sort().forEach((date) => {
     const D = byDate[date]; const m = modes[date];
-    if (!D || !m || ['exam', 'eve', 'taper'].includes(D.type)) return;
+    if (!D || !m || D.locked || ['exam', 'eve', 'taper', 'osce', 'osceexam'].includes(D.type)) return;
     const orig = content(D);
     if (m.mode === 'to') Object.assign(D, { type: 'to', subjects: [], lecture: null, title: 'Full TO + review' });
     else if (m.mode === 'questions') {
@@ -363,7 +459,7 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
 
   // Practice days test the subjects whose last lecture part was watched since the previous
   // practice day (re-worked after swaps and changes so a practice never comes before its lecture).
-  const pdays = days.filter((d) => d.type === 'practice' && d.phase === 'Phase 1' && !d.mode);
+  const pdays = days.filter((d) => d.type === 'practice' && d.phase === 'Phase 1' && !d.mode && !d.mixed);
   if (pdays.length) {
     const last = {};
     days.forEach((d) => {
@@ -383,14 +479,16 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   let extraDrill = 0;
   days.forEach((day) => {
     const ov = overrides[day.date] || {};
-    if (ov.type && ov.type !== day.type && day.phase === 'Phase 2' && !day.mode && !day.moved && day.type !== 'catchup') {
+    if (ov.type && ov.type !== day.type && day.phase === 'Phase 2' && !day.mode && !day.moved && !day.locked && day.type !== 'catchup') {
       day.type = ov.type;
       if (ov.type === 'to') { day.title = 'Full TO + review'; day.subjects = []; }
       if (ov.type === 'light') { day.title = 'Light day · recap + rest'; day.subjects = []; }
       if (ov.type === 'drill') { day.subjects = [dq[extraDrill % dq.length], dq[(extraDrill + 1) % dq.length]]; extraDrill += 2; }
     }
     if ((day.type === 'drill' || day.type === 'review') && (ov.s1 || ov.s2)) day.subjects = [ov.s1 || day.subjects[0], ov.s2 || day.subjects[1]];
-    if (day.type === 'drill') day.title = `Drill · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}`;
+    if (day.type === 'drill' && !day.afterOfficial) day.title = `Drill · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}${day.osceWed !== undefined ? ' · OSCE' : ''}`;
+    if (day.type === 'drill' && day.afterOfficial) day.title = `Official TO review + drill · ${SUBJECT[day.subjects[0]].short}`;
+    if (day.type !== 'drill') delete day.osceWed;
     if (day.type === 'review') day.title = `Review · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}`;
     day.steps = day.type === 'catchup' ? catchupSteps(day, st) : stepsFor(day, st);
     day.hours = day.steps.filter((s) => !s.optional).reduce((n, s) => n + s.hours, 0);
@@ -399,7 +497,7 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   return days;
 }
 
-export const TYPE_LABEL = { lecture: 'Lecture day', practice: 'Practice day', review: 'Review day', to: 'TO day', drill: 'Drill day', light: 'Light day', qonly: 'Questions day', catchup: 'Catch-up day', taper: 'Taper', eve: 'Exam eve', exam: 'Exam' };
+export const TYPE_LABEL = { lecture: 'Lecture day', practice: 'Practice day', review: 'Review day', to: 'TO day', drill: 'Drill day', light: 'Light day', qonly: 'Questions day', catchup: 'Catch-up day', taper: 'Taper', eve: 'Exam eve', exam: 'CBT', osce: 'OSCE prep', osceexam: 'OSCE' };
 
 // Past days keep what was planned when you logged them (tier changes don't rewrite history).
 export function snapshotOf(day) { return { type: day.type, subjects: day.subjects || [], lecture: day.lecture || null, title: day.title }; }

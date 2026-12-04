@@ -4,19 +4,21 @@ A personal study planner for the UKNPDPD (formerly UKMPPD) CBT, running from 1 D
 It's a plain HTML/CSS/JS app with no build step, hosted on GitHub Pages. Your logs are stored in Supabase so your phone and laptop stay in sync, and it keeps working offline.
 
 ## What the plan does
-| Period | What happens |
+Final timeline (UKNPDPD Periode 1, Feb 2027). Dates can be changed in Settings and the plan rebuilds.
+
+| Dates | What happens |
 |---|---|
-| Dec 1–24 (after 15:00, 3–5 h) | One lecture part per weekday (Medsense rewatch). Saturday = practice questions + error log for the subjects finished that week. Sunday light. |
-| Dec 25 | Practice day for Pulmo, Rheum and Surgery |
-| Dec 28 – Jan 4 | Full lecture days for the Maintain subjects: lecture → 60–80 Q → error log → Anki |
-| Jan 5–16 | Review days, two subjects each: rewatch only flagged concepts (max ~1 h each) → 50–60 Q each → error log. Priority twice, Strengthen once, 3 slots for your weakest |
-| Saturdays Dec 26, Jan 2, Jan 9 | Full TO + review |
-| Jan 18 → taper | Practice only: TO days + drill days (two subjects each). Ramadan: TO every other day, about 6 h |
-| Final 7 days | Taper: Priority subjects → mixed → exam eve → exam |
+| 1–19 Dec | Afternoon lectures (3–4 h): one Medsense part per weekday, quick questions after it, Saturday practice, light Sunday |
+| 21 Dec – 1 Jan | Full days: one part a day plus its questions. Sat 26 Dec is catch-up + mixed questions (no TOs in December) |
+| 2–7 Jan | Review days: rewatch only what you're stuck on + 60–80 Q, two subjects a day. Material done Thu 7 Jan |
+| 8 Jan – 6 Feb | Full TO + review five days a week (start 07:00, like the real CBT). Wednesday = drill + 2 h OSCE practice with your partner. Sunday light |
+| Sat 23 / Sun 24 / Mon 25 Jan | Light day → official Try Out CBT → deep review + re-sort your tiers |
+| 8–13 Feb | Taper (Ramadan, ~3 h): one Priority subject a day + printed error log. CBT connection test 10 Feb |
+| Sun 14 Feb, 07:00 | CBT |
+| 15–19 Feb | OSCE block: checklists, timed stations by system with your partner, full mock on 19 Feb |
+| Sat 20 Feb | OSCE (held 20–22 Feb) |
 
-Days are checklists of steps with rough durations, not clock times. Unfinished lectures, sets and TOs appear under **Carried over** until you tick or drop them.
-
-**Tiers** (Settings → Subject tiers): Priority, Strengthen, Maintain. They decide review and drill slots. The app suggests moves from your scores (below 70% → Priority, 85%+ twice → Maintain); nothing changes until you accept.
+The countdown runs to the CBT and switches to the OSCE once the CBT starts. **Coming up** on Today lists deadlines (Try Out registration closes 15 Jan, UKNPDPD registration 11–20 Jan, payment by 22 Jan, connection tests); tap the circle when you've done one.
 
 ## Setup: about 20 minutes, one time only
 
