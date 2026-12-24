@@ -117,14 +117,18 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .cd-t { font-weight: 600; }
 .streakb { gap: 8px; background: var(--soft); color: var(--accent-ink); }
 .streakb span { font-size: 13px; font-weight: 600; line-height: 1.2; }
-.streakb small { display: block; font-size: 12px; font-weight: 500; }
+.streakb small { display: block; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.streakb small i { font-style: normal; }
 @media (max-width: 759px) {
   .hero { flex-direction: column; align-items: stretch; gap: 14px; padding: 8px 2px 16px; }
   .h1 { font-size: 34px; }
   .count { flex: 1; }
-  .count, .streakb { padding: 8px 12px; min-height: 52px; }
+  .count, .streakb { padding: 8px 10px; min-height: 52px; }
+  .streakb { gap: 6px; flex-shrink: 0; }
+  .count { min-width: 0; }
   .cd b, .streakb b { font-size: 28px; }
   .streakb span { max-width: 5ch; }
+  .streakb small i { display: none; }
 }
 
 .banner { font-size: 14px; padding: 12px 14px; border-radius: 12px; background: var(--soft); color: var(--accent-ink); margin-bottom: 16px; }
@@ -514,6 +518,8 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .overview .mc { aspect-ratio: auto; min-height: 44px; }
 /* both columns end on the same line: the plan's rows share out any spare height */
 .grid.day { align-items: stretch; }
+.grid.day > .wide { grid-column: 1 / -1; }
+.grid.day > .wide .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .grid.day .plan { flex: 5 0 auto; }
 .grid.day > .col > .recall { flex: 4 0 auto; }
 .recall .rlist { flex: 1; }
@@ -738,7 +744,7 @@ html.printview .fab, html.printview .tabbar { display: none; }
 
 /* fingers: iPad and phone */
 @media (pointer: coarse), (max-width: 1199px) {
-  .btn, .btn.sm, .rbtns .btn, .mini-go, .minisel, .more-link { min-height: 44px; }
+  .btn, .btn.sm, .rbtns .btn, .mini-go, .minisel, .more-link, .pill, .flag { min-height: 44px; }
   .minisel, .mini-go { height: 44px; }
   .nav a { display: inline-flex; align-items: center; min-height: 44px; }
   .pill.r span, .segk span, .tabs2 button, .seg button { min-height: 44px; }

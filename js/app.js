@@ -212,6 +212,9 @@ function render() {
 function balanceDay() {
   const grid = $app.querySelector('.grid.day'); if (!grid || window.innerWidth < 820) return;
   const [main, side] = grid.children;
+  // A long list of carried-over steps would stretch everything beside it: it gets the full width below instead.
+  const carry = main.querySelector('[aria-label="Carried over"]');
+  if (carry && carry.querySelectorAll('.li').length > 6) { carry.classList.add('wide'); grid.append(carry); }
   const loose = [...main.querySelectorAll(':scope > .card:not(.plan)'), ...side.querySelectorAll(':scope > .sugg')];
   if (!loose.length || !main.querySelector('.plan')) return;
   const key = [location.hash, todayStr(), window.innerWidth, ...loose.map((c) => c.getAttribute('aria-label'))].join('|');
@@ -291,7 +294,7 @@ function viewDay(date, isToday) {
   const tiers = uniq.map((id) => tierSelect(id, uniq.length > 1)).join('');
   const chips = `${tiers}<span class="chip">${TYPE_LABEL[day.type]}</span>${day.ramadan ? '<span class="chip">Ramadan</span>' : ''}${day.partTime ? '<span class="chip">After 15:00</span>' : ''}`;
   const streak = live ? streakNow() : { n: 0 };
-  const streakHTML = streak.n || streak.toGo ? `<div class="streakb"><b>${streak.n}</b><span>day streak${streak.toGo ? `<small>${streak.toGo} card${streak.toGo > 1 ? 's' : ''} to go</small>` : ''}</span></div>` : '';
+  const streakHTML = streak.n || streak.toGo ? `<div class="streakb"><b>${streak.n}</b><span>day streak${streak.toGo ? `<small>${streak.toGo}<i> card${streak.toGo > 1 ? 's' : ''}</i> to go</small>` : ''}</span></div>` : '';
   const back = isToday ? '' : `<a href="#cal" class="btn" style="margin-bottom:10px">${I.back}Calendar</a>`;
   const hero = `${back}<section class="hero dayhead"><div>
       <h1 class="h1">${esc(heading)}</h1><div class="chips"><span class="hdate">${label(date, { long: true })}</span>${chips}</div></div>
@@ -496,7 +499,7 @@ function checkinCard(day, log) {
   const e = +log.energy || 0;
   // With today's numbers from Medcards there is nothing to type here.
   const auto = mc.connected && (day.date !== todayStr() || mc.status(day.date));
-  const ask = mc.available && !mc.connected && day.date === todayStr() ? `<div class="ckrow mcask"><span><b>${mc.expired ? 'Medcards signed you out' : 'Medcards isn’t connected'}</b><span>Connect once: cards count themselves and you tap missed topics</span></span><a class="btn" href="#settings" data-act="mcgo">${mc.expired ? 'Sign in' : 'Connect'}</a></div>` : '';
+  const ask = mc.available && !mc.connected && day.date === todayStr() ? `<div class="ckrow mcask"><span><b>${mc.expired ? 'Medcards signed you out' : 'Medcards isn’t connected'}</b><span>${mc.expired ? 'Sign in again so cards count themselves' : 'Connect once: cards count themselves and you tap missed topics'}</span></span><a class="btn" href="#settings" data-act="mcgo">${mc.expired ? 'Sign in' : 'Connect'}</a></div>` : '';
   return `<section class="card ckcard" aria-label="${auto ? 'Energy' : 'Cards and energy'}">${auto ? '' : `${ask}
     <div class="ckrow"><label for="anki-${day.date}"><b>Cards done</b><span>${day.targets.anki ? `Target ${day.targets.anki} · ` : ''}${esc(day.targets.ankiNote)}</span></label><input id="anki-${day.date}" inputmode="numeric" data-in="anki" data-date="${day.date}" value="${log.anki ?? ''}" placeholder="0"></div>
     <details ${+log.backlog ? 'open' : ''}><summary>+ Due backlog left over (only if there is one)</summary>
@@ -738,7 +741,8 @@ function gapNote() {
   const g = priorityGaps(plan(), settings()); if (!g.length || todayStr() >= settings().examDate) return '';
   return `<p class="banner warn" style="margin:0 0 8px">No review or drill day is free for ${g.map((id) => esc(SUBJECT[id].name)).join(', ')} before the CBT.</p>`;
 }
-const suggestionList = () => S.suggestions(plan(), store.allDays(), settings(), todayStr(), materialize, { ownDay: ownDayIf, gaps: priorityGaps(plan(), settings()) });
+const suggestionList = () => S.suggestions(plan(), store.allDays(), settings(), todayStr(), materialize, { ownDay: ownDayIf, gaps: priorityGaps(plan(), settings()), errors: store.errors() })
+  .filter((s) => !(mc.connected && s.key.startsWith('anki:'))); // Medcards knows what is still due; a number typed earlier doesn't
 function suggestionCards() {
   const list = suggestionList().slice(0, 2);
   return list.map((s) => `<section class="card sugg" aria-label="Suggestion">
