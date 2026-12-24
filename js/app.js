@@ -447,6 +447,7 @@ function paintTopics(box, active = 0) {
   if (!open) { res.innerHTML = ''; return; }
   res.innerHTML = list.length ? list.map((t, i) => `<button type="button" role="option" tabindex="-1" class="${i === active ? 'on' : ''}" aria-selected="${i === active}" data-act="topicadd" data-id="${esc(t.id)}"><b>${esc(t.topic)}</b><span>${added.has(t.id) ? 'Added' : esc(t.deckName)}</span></button>`).join('')
     : `<button type="button" tabindex="-1" class="none" data-act="topicnote">No topic found. <b>Save “${esc(query)}” as a note</b></button>`;
+  const on = active && res.children[active]; if (on) on.scrollIntoView({ block: 'nearest' }); // arrow keys: keep the marked topic in view
 }
 function addTopicMiss(box, id) {
   const t = mc.topics.find((x) => x.id === id); if (!t) return; const date = box.dataset.date; const q = box.querySelector('.ts-q');

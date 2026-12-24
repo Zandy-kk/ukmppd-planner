@@ -5,8 +5,8 @@ const TOPICS = Object.entries({
   bedah: ['Apendisitis akut|mcburney alvarado', 'Hernia inguinalis|direk indirek'], dv: ['Pemfigus vulgaris|nikolsky', 'Pemfigoid bulosa|tzanck'],
   endokrin: ['KAD|ketoasidosis insulin', 'Krisis tiroid|burch wartofsky'], forensik: ['Asfiksia|gantung jerat'], geh: ['Sirosis hepatis|child pugh', 'Varises esofagus|hematemesis'],
   hematologi: ['Anemia defisiensi besi|feritin TIBC'], ikm: ['Uji diagnostik|sensitivitas spesifisitas <b>NNT</b>'], 'infeksi-tropis': ['Demam tifoid|widal', 'DBD|dengue syok'],
-  kardiologi: ['STEMI inferior|EKG II III aVF', 'Endokarditis infektif|duke'], mata: ['Glaukoma akut|sudut tertutup'], 'nefro-reumato': ['GNAPS|glomerulonefritis streptokokus', 'Artritis gout|kolkisin asam urat', 'Sindrom nefrotik|proteinuria'],
-  neurologi: ['GBS|guillain barre'], obgyn: ['Preeklampsia|MgSO4', 'Plasenta previa|perdarahan'], pediatri: ['Bronkiolitis|RSV'], psikiatri: ['Skizofrenia|waham halusinasi'], pulmonologi: ['TB paru|OAT rifampisin'], tht: ['OMSK|kolesteatoma', '<img src=x onerror=alert(1)>|escape test'],
+  kardiologi: ['STEMI inferior|EKG II III aVF', 'Endokarditis infektif|duke'], mata: ['Glaukoma akut|sudut tertutup'], 'nefro-reumato': ['Glomerulonefritis akut pascastreptokokus (GNAPS)|streptokokus', 'Artritis gout|kolkisin asam urat', 'Sindrom nefrotik|proteinuria'],
+  neurologi: ['GBS|guillain barre'], obgyn: ['Kehamilan ektopik (KET)|tuba kuldosentesis', 'Preeklampsia|MgSO4', 'Plasenta previa|perdarahan'], pediatri: ['Bronkiolitis|RSV'], psikiatri: ['Skizofrenia|waham halusinasi'], pulmonologi: ['TB paru|OAT rifampisin'], tht: ['OMSK|kolesteatoma', '<img src=x onerror=alert(1)>|escape test'],
 }).flatMap(([deck, list]) => list.map((x) => { const [topic, words] = x.split('|'); return { id: `${deck}|${topic}`, deck, deckName: deck[0].toUpperCase() + deck.slice(1), topic, words, cards: 3 }; }));
 
 const S = { done: 34, goal: 100, due: 18, newLeft: 12, finished: 0, streak: 12, togo: 0, day: '', down: 0, code: 0 };
