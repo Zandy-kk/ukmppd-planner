@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Invented data</title>
+<!-- Fills this browser's "this device only" storage with invented data. Local test server only; it never touches an account. -->
+<script type="module">
+import { buildPlan, DEFAULT_SETTINGS } from '../js/schedule.js';
+if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) throw new Error('local only');
+const q = new URLSearchParams(location.search); const today = q.get('today') || '2027-01-13';
+const at = '2026-12-01T00:00:00.000Z', wrap = (data) => ({ data, updated_at: at });
+const days = {}; let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+buildPlan(DEFAULT_SETTINGS).filter((d) => d.date < today && d.date !== q.get('skip')).forEach((d, n) => {
+  const done = Object.fromEntries(d.steps.map((s) => [s.key, rnd() > 0.06]));
+  const sets = d.type === 'to' ? [{ kind: 'to', q: 150, c: 88 + Math.min(20, n / 3 | 0) + (rnd() * 8 | 0), subj: '', bank: 'UKDI' }]
+    : (d.subjects || []).map((subj) => ({ kind: 'set', q: 50, c: 29 + (rnd() * 14 | 0), subj, bank: 'Mediko' }));
+  days[d.date] = wrap({ done, sets, anki: 90 + (rnd() * 30 | 0), energy: 3 + (rnd() * 2 | 0), snap: { type: d.type, subjects: d.subjects || [], lecture: d.lecture || null, title: d.title } });
+});
+const errs = [['Kriteria endocarditis (Duke)', 'CARD', 'Knowledge gap'], ['Beda pemfigus vulgaris dan pemfigoid bulosa', 'DERM', 'Diagnostic confusion'], ['Dosis insulin drip pada KAD', 'ENDO', 'Management confusion'], ['Tanda awal GNAPS pada anak', 'PED', 'Vignette interpretation'], ['Sensitivitas vs nilai prediksi positif', 'PH', 'Knowledge gap']];
+const errors = Object.fromEntries(errs.map(([note, subj, cat], i) => [`e${i}`, { ...wrap({ note, subj, cat, rewatch: i === 1, closed: false, date: '2027-01-0' + (i + 2), created: at }), deleted: false }]));
+localStorage.clear();
+localStorage.setItem('ukmppd.localMode', '1');
+localStorage.setItem('ukmppd.v1.local', JSON.stringify({ days, errors, settings: wrap({ ...DEFAULT_SETTINGS, planVersion: 2 }) }));
+location.replace('/?today=' + today);
+</script>

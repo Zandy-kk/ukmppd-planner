@@ -12,9 +12,9 @@ const CATEGORIES = ['Knowledge gap', 'Diagnostic confusion', 'Management confusi
 function todayStr() {
   const q = new URLSearchParams(location.search).get('today');
   if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return realTodayStr();
 }
+function realTodayStr() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 
 const I = {
   check: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>`,
@@ -135,18 +135,18 @@ function snapshotForms() {
   });
   $app.querySelectorAll('form.missform').forEach((f) => {
     const fd = new FormData(f);
-    out.miss = { note: fd.get('note') || '', subj: fd.get('subj'), subjOther: fd.get('subjOther') || '', cat: fd.get('cat') || '', rw: !!fd.get('rw') };
+    out['miss' + formKey(f)] = { note: fd.get('note') || '', subj: fd.get('subj'), subjOther: fd.get('subjOther') || '', cat: fd.get('cat') || '', rw: !!fd.get('rw') };
   });
   return out;
 }
 function restoreForms(snap) {
-  const mf = $app.querySelector('form.missform');
-  if (mf && snap.miss) {
-    const v = snap.miss; const el = mf.elements;
+  $app.querySelectorAll('form.missform').forEach((mf) => {
+    const v = snap['miss' + formKey(mf)]; if (!v) return;
+    const el = mf.elements;
     el.note.value = v.note; if (v.cat) el.cat.value = v.cat; el.rw.checked = v.rw;
     if (el.subjOther) el.subjOther.value = v.subjOther;
     const r = v.subj && mf.querySelector(`input[type="radio"][name="subj"][value="${v.subj}"]`); if (r) { r.checked = true; mf.dataset.other = v.subj === '__other' ? '1' : '0'; }
-  }
+  });
   $app.querySelectorAll('form.logform:not(.missform)').forEach((f) => {
     const v = snap[formKey(f)]; if (!v) return;
     const el = f.elements;
@@ -224,8 +224,6 @@ function viewDay(date, isToday) {
   if (!day) return `<div class="card"><p class="note">There's no plan for ${esc(date)}.</p><a class="btn" href="#cal">Back to calendar</a></div>`;
   const log = store.day(date);
   const live = isToday && !preview;
-  const idx = P.findIndex((d) => d.date === date) + 1;
-  const daysLeft = diffDays(live ? todayStr() : date, st.examDate);
 
   const headingX = day.afterOfficial ? `Official TO review + ${short(day.subjects[0])}` : null;
   const heading = headingX || (day.type === 'lecture' ? SUBJECT[day.lecture.id].name + (SUBJECT[day.lecture.id].parts.length > 1 ? ` · part ${day.lecture.part + 1}` : '')
@@ -238,21 +236,23 @@ function viewDay(date, isToday) {
     : day.type === 'osceexam' ? 'OSCE day' : 'CBT day');
   const uniq = [...new Set(day.subjects || [])];
   const tiers = uniq.map((id) => tierSelect(id, uniq.length > 1)).join('');
-  const chips = `${tiers}<span class="chip accent">${day.phase === 'Phase 1' ? 'Phase 1 · Material' : day.phase === 'Phase 2' ? 'Phase 2 · Practice' : day.phase}</span><span class="chip">${TYPE_LABEL[day.type]}${day.hours ? ' · ~' + fmtH(day.hours) : ''}</span>${day.ramadan ? '<span class="chip">Ramadan</span>' : ''}${day.partTime ? '<span class="chip">After 15:00</span>' : ''}`;
-  const streakChip = live ? (() => { const k = S.streaks(S.heatmap(P, store.allDays(), todayStr(), materialize), todayStr()); return k.current ? `<span class="chip streak">${k.current}-day streak</span>` : ''; })() : '';
+  const chips = `${tiers}<span class="chip">${TYPE_LABEL[day.type]}</span>${day.ramadan ? '<span class="chip">Ramadan</span>' : ''}${day.partTime ? '<span class="chip">After 15:00</span>' : ''}`;
+  const streak = live ? S.streaks(S.heatmap(P, store.allDays(), todayStr(), materialize), todayStr()).current : 0;
+  const streakHTML = streak ? `<div class="streakb"><b>${streak}</b><span>day streak</span></div>` : '';
   const back = isToday ? '' : `<a href="#cal" class="btn" style="margin-bottom:10px">${I.back}Calendar</a>`;
-  const hero = `${back}<section class="hero"><div>
-      <div class="eyebrow">${label(date, { long: true })} · Day ${idx} of ${P.length}</div>
-      <h1 class="h1">${esc(heading)}</h1><div class="chips">${streakChip}${chips}</div></div>
-      ${countdownHTML()}</section>`;
+  const hero = `${back}<section class="hero dayhead"><div>
+      <h1 class="h1">${esc(heading)}</h1><div class="chips"><span class="hdate">${label(date, { long: true })}</span>${chips}</div></div>
+      <div class="hstats">${streakHTML}${countdownHTML()}</div></section>`;
   const banner = preview ? `<div class="banner">Structured study starts ${label(first, { long: true })}. Here's day 1 so you know what's coming.</div>` : '';
 
-  const main = planCard(day, log, live) + (live ? recallCard() : '') + (live ? carryCard() : '') + (day.type === 'light' ? recapCard(date) : '') + weekCard(date, live);
+  const main = planCard(day, log, live) + (day.type === 'light' ? recapCard(date) : '') + (live ? carryCard() + recallCard() : '') + (preview ? '' : changeDayCard(day, live));
   const realToday = freeDay(todayStr());
-  const logArea = preview ? logCard(realToday, store.day(realToday.date), `Log for today · ${label(realToday.date)}`) + checkinCard(realToday, store.day(realToday.date))
-    : ['exam', 'osceexam'].includes(day.type) ? '' : day.type === 'osce' ? checkinCard(day, log) : logCard(day, log) + checkinCard(day, log);
-  const side = (live ? eventsCard() + suggestionCards() : '') + (preview ? '' : changeDayCard(day, live)) + logArea + monthCard(date);
-  return `${hero}${banner}${journeyCard(live ? todayStr() : date)}<div class="grid"><div class="col">${main}</div><aside class="col" aria-label="Log and week">${side}</aside></div>`;
+  const logArea = preview ? logCard(realToday, store.day(realToday.date), `Log for today · ${label(realToday.date)}`) + missCard(realToday) + checkinCard(realToday, store.day(realToday.date))
+    : ['exam', 'osceexam'].includes(day.type) ? '' : day.type === 'osce' ? checkinCard(day, log) : logCard(day, log) + (live ? missCard(day) : '') + checkinCard(day, log);
+  const side = logArea + (live ? suggestionCards() : '');
+  const over = weekCard(date, live) + monthCard(date) + (live ? eventsCard() : '');
+  return `${hero}${banner}<div class="grid day"><div class="col">${main}</div><aside class="col" aria-label="Log today">${side}</aside></div>
+    ${journeyCard(live ? todayStr() : date)}<div class="overview">${over}</div>`;
 }
 
 function planCard(day, log, live) {
@@ -267,7 +267,7 @@ function planCard(day, log, live) {
   const rows = day.steps.map((s0) => {
     let s = s0;
     const done = S.isDone(log, s.key);
-    let extra = '';
+    let extra = '', acts = '';
     if (s.key === 'torev' || /:torev$/.test(s.key)) {
       const to = S.daySets(log).filter((x) => x.kind === 'to').pop();
       if (to) { const miss = Math.max(0, to.q - to.c); s = { ...s, hours: Math.max(0.5, Math.round((miss * 1.75 + 15) / 15) * 0.25), detail: `${miss} misses to review · about 1.5–2 min each, plus your guesses` }; }
@@ -279,16 +279,16 @@ function planCard(day, log, live) {
     if (live && (s.kind === 'practice' || s.kind === 'to') && !done) {
       const mins = s.kind === 'to' ? settings().toMinutes : Math.round(s.hours * 60);
       const running = ui.timer && ui.timer.key === s.key;
-      extra += `<div class="inline"><button class="btn p" data-act="logfor" data-date="${day.date}" data-subj="${s.subj || ''}" data-kind="${s.kind === 'to' ? 'to' : 'set'}">Log result</button><button class="btn" data-act="timer" data-key="${s.key}" data-min="${mins}">${running ? `<span class="timer" id="timer-left">--:--</span> · Stop` : `Start ${mins}-min timer`}</button></div>`;
+      acts = `<div class="inline"><button class="btn ${s.key === nowKey ? 'p' : ''}" data-act="logfor" data-date="${day.date}" data-subj="${s.subj || ''}" data-kind="${s.kind === 'to' ? 'to' : 'set'}">Log result</button><button class="btn" data-act="timer" data-key="${s.key}" data-min="${mins}" aria-label="${running ? 'Stop the timer' : `Start a ${mins}-minute timer`}">${running ? `<span class="timer" id="timer-left">--:--</span> · Stop` : `${mins}-min timer`}</button></div>`;
     }
     return `<div class="step ${done ? 'done' : ''} ${s.key === nowKey ? 'now' : ''}">
       <button class="ck" data-act="step" data-date="${day.date}" data-key="${esc(s.key)}" aria-pressed="${done}" aria-label="${done ? 'Mark not done' : 'Mark done'}: ${esc(s.title)}"><i>${done ? I.check() : ''}</i></button>
-      <div><div class="st">${esc(s.title)}${s.optional ? '<span class="opt">optional</span>' : ''}</div><div class="sd">${esc(s.detail)}</div>${extra}</div>
+      <div><div class="st">${esc(s.title)}${s.optional ? '<span class="opt">optional</span>' : ''}</div><div class="sd">${esc(s.detail)}</div>${extra}</div>${acts}
       <span class="dur">${s.kind === 'anki' && day.targets.anki ? day.targets.anki + ' cards' : '~' + fmtH(s.hours)}</span></div>`;
   }).join('');
-  return `<section class="card" aria-label="Today's plan">
-    <div class="card-h"><span class="ttl">${live ? "Today's plan" : 'Plan'}</span><span class="meta">${doneReq} of ${req.length} done · ${fmtH(h)} logged</span></div>
-    <div class="bar" aria-hidden="true"><i style="width:${pctDone}%"></i></div>${eventLines(day.date)}
+  return `<section class="card plan" aria-label="Today's plan">
+    <div class="card-h"><span class="ttl">${live ? "Today's plan" : 'Plan'}</span><span class="meta">${doneReq} of ${req.length} done · ${fmtH(h)} of ~${fmtH(day.hours)}</span></div>
+    <div class="bar" aria-hidden="true"><i style="width:${pctDone}%"></i></div>${eventLines(day.date)}${live ? urgentLines() : ''}
     <div class="steps">${rows}</div></section>`;
 }
 
@@ -329,14 +329,14 @@ function logForm(day, opts = {}) {
     <div class="segk" role="radiogroup" aria-label="What are you logging">
       <label><input type="radio" name="kind" value="set" ${kind === 'set' ? 'checked' : ''}><span>Practice set</span></label>
       <label><input type="radio" name="kind" value="to" ${kind === 'to' ? 'checked' : ''}><span>TO score</span></label></div>
-    <div class="fields">
-      <div class="f"><label for="q-${uid}">Questions</label><input id="q-${uid}" name="q" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="${kind === 'to' ? st.toQuestions : '60'}" data-ph-set="60" data-ph-to="${st.toQuestions}"></div>
-      <div class="f"><label for="c-${uid}">Correct</label><input id="c-${uid}" name="c" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="0" required></div>
-    </div>
     <div class="f only-set"><span class="flabel">Subject</span>${choices.length ? `<div class="pills">${subjRadios}</div>` : subjRadios}
       <select class="only-other" name="subjOther" aria-label="Which subject"><option value="">Mixed / several subjects</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${pref.subjOther === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
     <div class="f"><span class="flabel">Source <span class="muted">(optional)</span></span><div class="pills">${BANKS.map((b) => `<label class="pill r"><input type="radio" name="bank" value="${b}" ${pref.bank === b ? 'checked' : ''}><span>${b}</span></label>`).join('')}</div></div>
-    <button class="btn p wide" type="submit">Save</button>
+    <div class="fields withgo">
+      <div class="f"><label for="q-${uid}">Questions</label><input id="q-${uid}" name="q" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="${kind === 'to' ? st.toQuestions : '60'}" data-ph-set="60" data-ph-to="${st.toQuestions}"></div>
+      <div class="f"><label for="c-${uid}">Correct</label><input id="c-${uid}" name="c" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="0" required></div>
+      <button class="btn p" type="submit">Save</button>
+    </div>
   </form>`;
 }
 
@@ -345,10 +345,23 @@ function logCard(day, log, title) {
   const t = S.dayTotals(log);
   const list = sets.length ? `<div class="list">${sets.map((s, i) => `<div class="li"><span class="grow"><b>${s.c}/${s.q}</b> · ${S.pct(+s.c, +s.q)}% · ${s.kind === 'to' ? 'TO' : esc(s.subj ? short(s.subj) : 'Mixed')}${s.bank ? ' · ' + esc(s.bank) : ''}</span><button class="x" data-act="delset" data-date="${day.date}" data-i="${i}" aria-label="Remove this entry">${I.x}</button></div>`).join('')}</div>` : '';
   return `<section class="card" id="logcard" aria-label="Log questions">
-    <div class="card-h"><span class="ttl">${title || 'Log practice or TO'}</span></div>
+    <div class="card-h"><span class="ttl">${title || 'Log a score'}</span><span class="meta">${t.q}${day.targets.q[1] ? ` of ${day.targets.q[1]}` : ''} Q${t.acc === null ? '' : ` · <b class="${accCls(t.acc)}">${Math.round(t.acc)}%</b>`}</span></div>
     ${logForm(day)}
-    <div class="minis"><div class="mini"><span>Questions</span><b>${t.q}${day.targets.q[1] ? `<small> / ${day.targets.q[1]}</small>` : ''}</b></div><div class="mini"><span>Accuracy</span><b class="${accCls(t.acc)}">${t.acc === null ? '—' : Math.round(t.acc) + '%'}</b></div><div class="mini"><span>Anki</span><b>${+log.anki || 0}</b></div></div>
     ${list}</section>`;
+}
+
+// Quick miss, next to the plan on wide screens (the Log button has the same thing on every screen).
+function missCard(day) {
+  const m = ui.missPref || {};
+  const sel = (m.subj && m.subj !== '__other' ? m.subj : m.subjOther) ?? (day.subjects || [])[0] ?? '';
+  const n = store.errors().filter((e) => e.date === day.date).length;
+  return `<section class="card" aria-label="Quick miss">
+    <div class="card-h"><span class="ttl">Quick miss</span>${n ? `<span class="meta">${n} today</span>` : ''}</div>
+    <form class="logform missform quick" data-date="${day.date}" data-other="1" autocomplete="off"><input type="hidden" name="subj" value="__other">
+      <div class="f"><input name="note" enterkeyhint="done" placeholder="What did you miss?" aria-label="What did you miss?" maxlength="200"></div>
+      <div class="gorow"><div class="f"><select name="subjOther" aria-label="Which subject"><option value="">No subject / mixed</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><button class="btn p" type="submit">Add</button></div>
+      <details><summary>Add why you missed it</summary><div class="gorow" style="margin-top:4px"><div class="f"><select name="cat" aria-label="Why you missed it">${CATEGORIES.map((c) => `<option ${(m.cat || CATEGORIES[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div><label class="pill r rw"><input type="checkbox" name="rw"><span>Rewatch</span></label></div></details>
+    </form></section>`;
 }
 
 function missForm(day) {
@@ -358,7 +371,7 @@ function missForm(day) {
   const other = !choices.includes(subj);
   const radios = choices.map((id) => `<label class="pill r"><input type="radio" name="subj" value="${id}" ${subj === id ? 'checked' : ''}><span>${esc(short(id))}</span></label>`).join('')
     + (choices.length ? `<label class="pill r"><input type="radio" name="subj" value="__other" ${other ? 'checked' : ''}><span>Other</span></label>` : '<input type="hidden" name="subj" value="__other">');
-  return `<form class="logform missform" data-date="${day.date}" data-other="${other || !choices.length ? '1' : '0'}" autocomplete="off">
+  return `<form class="logform missform" data-sheet="1" data-date="${day.date}" data-other="${other || !choices.length ? '1' : '0'}" autocomplete="off">
     <div class="f"><label for="m-note">What to review (one line)</label><input id="m-note" name="note" enterkeyhint="done" placeholder="e.g. Kriteria endocarditis (Duke)" maxlength="200"></div>
     <div class="f"><span class="flabel">Subject</span>${choices.length ? `<div class="pills">${radios}</div>` : radios}
       <select class="only-other" name="subjOther" aria-label="Which subject"><option value="">No subject / mixed</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${m.subjOther === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
@@ -392,10 +405,10 @@ function sheetHTML() {
 function checkinCard(day, log) {
   const e = +log.energy || 0;
   return `<section class="card" aria-label="Anki and energy">
-    <div class="f"><label for="anki-${day.date}">Anki cards done${day.targets.anki ? ` · target ${day.targets.anki}` : ''} (${esc(day.targets.ankiNote)})</label><input id="anki-${day.date}" inputmode="numeric" data-in="anki" data-date="${day.date}" value="${log.anki ?? ''}" placeholder="0"></div>
+    <div class="ckrow"><label for="anki-${day.date}"><b>Anki cards done</b><span>${day.targets.anki ? `Target ${day.targets.anki} · ` : ''}${esc(day.targets.ankiNote)}</span></label><input id="anki-${day.date}" inputmode="numeric" data-in="anki" data-date="${day.date}" value="${log.anki ?? ''}" placeholder="0"></div>
     <details ${+log.backlog ? 'open' : ''}><summary>+ Due backlog left over (only if there is one)</summary>
       <div class="f" style="margin-top:8px"><label for="bl-${day.date}">Cards still due</label><input id="bl-${day.date}" inputmode="numeric" data-in="backlog" data-date="${day.date}" value="${log.backlog ?? ''}" placeholder="0"></div></details>
-    <div class="card-h"><span class="ttl" style="font-size:17px">Energy</span><span class="meta">1 = drained · 5 = sharp</span></div>
+    <div class="ckrow"><span><b>Energy</b><span>1 = drained · 5 = sharp</span></span></div>
     <div class="seg" role="group" aria-label="Energy 1 to 5">${[1, 2, 3, 4, 5].map((n) => `<button class="${e === n ? 'on' : ''}" data-act="energy" data-date="${day.date}" data-v="${n}" aria-pressed="${e === n}">${n}</button>`).join('')}</div>
   </section>`;
 }
@@ -407,21 +420,29 @@ function eventLines(date) {
   const done = settings().eventsDone || {};
   return `<div class="evlines">${ev.map((e) => `<div class="evl ${e.kind}"><b>${esc(e.title)}</b>${e.detail ? `<span>${esc(e.detail)}</span>` : ''}${e.action ? (done[e.id] ? '<em class="evdone">Done</em>' : `<button class="btn sm" data-act="evdone" data-id="${e.id}">Mark done</button>`) : ''}</div>`).join('')}</div>`;
 }
+// Things to do that are late or due within 3 days: shown in the plan itself, so they can't be missed further down.
+function urgentEvents() {
+  const today = todayStr(); const done = settings().eventsDone || {};
+  return EVENTS(settings()).filter((e) => e.action && !done[e.id] && e.date !== today && diffDays(today, e.date) <= 3 && diffDays(e.date, today) <= 10);
+}
+const whenText = (d) => { const n = diffDays(todayStr(), d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 0 ? `in ${n} days` : `${-n} day${n < -1 ? 's' : ''} ago`; };
+function urgentLines() {
+  const ev = urgentEvents(); if (!ev.length) return '';
+  return `<div class="evlines">${ev.map((e) => `<div class="evl admin due"><span><b>${esc(e.action)}</b> · ${esc(e.id === 'reg-open' ? e.detail : `${e.title}, ${whenText(e.date).toLowerCase()}`)}</span><button class="btn sm" data-act="evdone" data-id="${e.id}">Mark done</button></div>`).join('')}</div>`;
+}
 function eventsCard() {
   const today = todayStr(); const st = settings(); const done = st.eventsDone || {};
   const all = EVENTS(st);
-  const overdue = all.filter((e) => e.action && !done[e.id] && e.date < today && diffDays(e.date, today) <= 10);
-  const soon = all.filter((e) => e.date >= today && diffDays(today, e.date) <= 21);
-  const list = [...overdue, ...soon];
-  const next = all.find((e) => e.date >= today);
-  if (!list.length && !next) return '';
-  const when = (e) => { const n = diffDays(today, e.date); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n > 0 ? `in ${n} days` : `${-n} day${n < -1 ? 's' : ''} ago`; };
+  const shown = new Set(urgentEvents().map((e) => e.id));
+  const list = all.filter((e) => e.date > today && diffDays(today, e.date) <= 21 && !shown.has(e.id));
+  const next = all.find((e) => e.date > today && !shown.has(e.id));
+  if (!next) return '';
   const item = (e) => `<li class="ev-i ${e.kind} ${e.date < today ? 'late' : ''} ${done[e.id] ? 'done' : ''}">
       <span class="ev-d"><b>${parse(e.date).getUTCDate()}</b>${label(e.date).split(' ')[2]}</span>
-      <span class="ev-t"><b>${esc(e.title)}</b><span>${esc(when(e))}${e.detail ? ' · ' + esc(e.detail) : ''}</span></span>
+      <span class="ev-t"><b>${esc(e.title)}</b><span>${esc(whenText(e.date))}${e.detail ? ' · ' + esc(e.detail) : ''}</span></span>
       ${e.action ? (done[e.id] ? `<button class="ev-x on" data-act="evdone" data-id="${e.id}" aria-label="Undo: ${esc(e.action)}">${I.check(14)}</button>` : `<button class="ev-x" data-act="evdone" data-id="${e.id}" aria-label="Mark done: ${esc(e.action)}"></button>`) : ''}</li>`;
   const body = list.length ? `<ul class="ev-list">${list.map(item).join('')}</ul>` : `<ul class="ev-list">${item(next)}</ul>`;
-  return `<section class="card" aria-label="Dates and deadlines"><div class="card-h"><span class="ttl">${list.length ? 'Coming up' : 'Next date'}</span><a class="more-link" href="#cal">Calendar →</a></div>${body}</section>`;
+  return `<section class="card" aria-label="Dates and deadlines" id="events"><div class="card-h"><span class="ttl">${list.length ? 'Coming up' : 'Next date'}</span><a class="more-link" href="#cal">Calendar →</a></div>${body}</section>`;
 }
 
 // ---------- countdown ----------
@@ -433,20 +454,21 @@ function momentOf(date, time) {
 // The CBT until it starts, then the OSCE.
 function target() {
   const st = settings(); const cbt = momentOf(st.examDate, st.examTime);
-  if (st.osceDate && st.osceDate > st.examDate && Date.now() >= cbt) return { what: 'OSCE', date: st.osceDate, time: st.osceTime || '07:00', at: momentOf(st.osceDate, st.osceTime) };
+  if (st.osceDate && st.osceDate > st.examDate && nowMs() >= cbt) return { what: 'OSCE', date: st.osceDate, time: st.osceTime || '07:00', at: momentOf(st.osceDate, st.osceTime) };
   return { what: 'CBT', date: st.examDate, time: st.examTime || '07:00', at: cbt };
 }
 function examMoment() { return target().at; }
+// With ?today= the clock keeps running on the previewed day.
+const nowMs = () => Date.now() + (new URLSearchParams(location.search).get('today') ? diffDays(realTodayStr(), todayStr()) * 86400000 : 0);
 function countdownParts() {
-  const ms = Math.max(0, examMoment() - Date.now());
+  const ms = Math.max(0, examMoment() - nowMs());
   return { d: Math.floor(ms / 86400000), h: Math.floor((ms % 86400000) / 3600000), m: Math.floor((ms % 3600000) / 60000), s: Math.floor((ms % 60000) / 1000), done: ms === 0 };
 }
 function countdownHTML() {
   const t = target(); const c = countdownParts();
-  const u = (v, l, id) => `<div class="cu"><b id="cd-${id}">${id === 'd' ? v : pad(v)}</b><span>${l}</span></div>`;
   return `<div class="count" role="timer" aria-label="Time to the ${t.what}">
-    <div class="cd">${u(c.d, 'days', 'd')}<i>:</i>${u(c.h, 'hours', 'h')}<i>:</i>${u(c.m, 'min', 'm')}<i>:</i>${u(c.s, 'sec', 's')}</div>
-    <div class="cd-l">until ${t.what} · ${label(t.date)}, ${esc(t.time)}</div></div>`;
+    <div class="cd"><b id="cd-d">${c.d}</b><span>days</span></div>
+    <div class="cd-l"><span class="cd-t"><span id="cd-h">${pad(c.h)}</span>:<span id="cd-m">${pad(c.m)}</span>:<span id="cd-s">${pad(c.s)}</span> until ${t.what}</span><span>${label(t.date)}, ${esc(t.time)}</span></div></div>`;
 }
 function tickCountdown() {
   const el = document.getElementById('cd-s'); if (!el) return;
@@ -472,12 +494,11 @@ function journeyCard(ref) {
   segs.forEach((s, i) => { s.to = i < segs.length - 1 ? segs[i + 1].from : N; });
   const cur = segs.find((s) => idx >= s.from && idx < s.to) || segs[0];
   const pctPos = ((idx + 0.5) / N) * 100;
-  return `<section class="card journey-card" aria-label="Journey and week goals"><div class="jl">
+  return `<section class="card journey-card" aria-label="The road to the exams">
     <div class="card-h"><span class="ttl">The road to CBT${P.some((d) => d.type === 'osceexam') ? ' + OSCE' : ''}</span><span class="meta">Day ${idx + 1} of ${N} · ${Math.round(((idx + 1) / N) * 100)}% of the way</span></div>
     <div class="journey"><div class="jbar">${segs.map((s) => `<i class="${s.cls} ${s === cur ? 'on' : ''}" style="flex:${s.to - s.from}"></i>`).join('')}</div>
       <span class="jmark" style="left:${pctPos}%"></span></div>
     <div class="jlab">${segs.map((s) => `<span class="${s === cur ? 'on' : ''}"><i class="${s.cls}"></i>${s.name}<em>${label(P[s.from].date).replace(/^\w+ /, '')} – ${label(P[s.to - 1].date).replace(/^\w+ /, '')}</em></span>`).join('')}</div>
-    </div>${goalsHTML(ref)}
   </section>`;
 }
 
@@ -494,7 +515,7 @@ function goalsHTML(ref) {
   if (g.toPlanned) items.push(ring(g.tos, g.toPlanned, g.toPlanned > 1 ? 'TOs' : 'TO'));
   const buf = nextBuffer(addDays(ref, -1));
   const warn = g.behind && ref === todayStr() ? `<div class="behind">${g.behind} lecture part${g.behind > 1 ? 's' : ''} behind${buf ? ` · use ${label(buf)} to catch up` : ''}</div>` : '';
-  return `<div class="goals"><div class="eyebrow">Week goals · ${label(g.ws)} – ${label(g.we)}</div><div class="grow3">${items.join('')}</div>${warn}</div>`;
+  return `<div class="goals"><div class="grow3">${items.join('')}</div>${warn}</div>`;
 }
 
 function weekCard(date, live) {
@@ -522,7 +543,7 @@ function weekCard(date, live) {
       <span class="wd2"><b>${dl[0]}</b>${dl[1]}</span>
       <span class="wt"><i style="background:${typeDot(d)}"></i><span><b>${TYPE_LABEL[d.type]}</b>${what ? ' · ' + esc(what) : ''}</span></span>${stat}</a>`;
   }).join('');
-  return `<section class="card" aria-label="This week"><div class="card-h"><span class="ttl">This week</span><span class="meta">${label(ws)} – ${label(addDays(ws, 6))}</span></div><div class="wlist">${rows}</div></section>`;
+  return `<section class="card" aria-label="This week"><div class="card-h"><span class="ttl">This week</span><span class="meta">${label(ws)} – ${label(addDays(ws, 6))}</span></div>${goalsHTML(live ? today : date)}<div class="wlist">${rows}</div></section>`;
 }
 
 function monthCard(date) {
@@ -695,8 +716,8 @@ function changeDayCard(day, live) {
   const qOpt = day.type === 'qonly' ? '' : `<div class="choice as-div"><span><b>Questions only</b><em>No lecture · ${moves}</em></span>${qSel}<button class="mini-go" data-act="mode" data-date="${day.date}" data-v="questions">Do it</button></div>`;
   const light = day.type === 'light' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="light"><span><b>Light day</b><em>Anki, daily recall, 20–30 Q · ${moves}</em></span><i>Do it</i></button>`;
   return `<section class="card change" aria-label="Change this day">${head}
-    ${swapHTML ? `<div class="swapbox"><div class="eyebrow">Swap subject</div>${swapHTML}</div>` : ''}
-    <div><div class="eyebrow" style="margin-bottom:8px">Or change the day</div><div class="choices">${toNote}${qOpt}${light}</div></div>
+    <div class="chg"><div class="swapbox"><h3 class="sub">Swap subject</h3>${swapHTML}</div>
+    <div class="swapbox"><h3 class="sub">Change the day</h3><div class="choices">${toNote}${qOpt}${light}</div></div></div>
   </section>`;
 }
 function dayName(d) {
@@ -1004,10 +1025,12 @@ $app.addEventListener('click', async (ev) => {
     case 'energy': { const v = +el.dataset.v; writeDay(date, { energy: +store.day(date).energy === v ? null : v }); break; }
     case 'logfor': {
       const pref = { kind: el.dataset.kind, subj: el.dataset.subj || undefined };
-      if (window.innerWidth < 900) { ui.sheet = { date, ...pref }; render(); focusSheet(); break; }
-      ui.pref[date] = pref; render();
+      if (window.innerWidth < 820) { ui.sheet = { date, ...pref }; render(); focusSheet(); break; }
+      // Drop the form's remembered choices, or they would put the previous subject back.
+      ui.pref[date] = pref; const old = $app.querySelector('#logcard form'); if (old) { old.remove(); if (ui.formSnap) delete ui.formSnap[formKey(old)]; }
+      render();
       const card = document.getElementById('logcard');
-      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); const q = card.querySelector('input[name="c"]'); if (q) setTimeout(() => q.focus({ preventScroll: true }), 350); }
+      if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); const q = card.querySelector('input[name="c"]'); if (q) setTimeout(() => q.focus({ preventScroll: true }), 350); }
       break;
     }
     case 'sheet': ui.sheet = { date: todayStr() }; render(); focusSheet(); break;
@@ -1154,7 +1177,9 @@ $app.addEventListener('submit', (ev) => {
     f.elements.note.value = ''; f.elements.rw.checked = false;
     if (document.activeElement) document.activeElement.blur();
     store.addError({ note, subj, cat, rewatch: !!fd.get('rw'), date: f.dataset.date, closed: false });
-    toast('Added to error log.'); render(); focusSheet(); return;
+    toast('Added to error log.'); render();
+    if (f.dataset.sheet) focusSheet(); else if (window.innerWidth >= 820) { const i = $app.querySelector('.missform.quick input[name="note"]'); if (i) i.focus({ preventScroll: true }); }
+    return;
   }
   if (f.matches && f.matches('form.erredit')) {
     ev.preventDefault();

@@ -104,21 +104,24 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .chip.S { background: var(--str-bg); color: var(--str); } .chip.S i { background: var(--str-dot); }
 .chip.M { background: var(--mai-bg); color: var(--mai); } .chip.M i { background: var(--mai-dot); }
 .chip.accent { background: var(--soft); color: var(--accent-ink); }
-.count { flex-shrink: 0; padding: 14px 18px 12px; border-radius: 18px; background: var(--cd-bg); color: var(--cd-ink); box-shadow: var(--shadow); }
-.cd { display: flex; align-items: flex-start; gap: 6px; }
-.cd > i { font-style: normal; font-family: var(--display); font-size: 30px; line-height: 1; opacity: 0.45; padding-top: 2px; }
-.cu { display: flex; flex-direction: column; align-items: center; min-width: 52px; }
-.cu b { font-family: var(--display); font-size: 40px; line-height: 1; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.cu span { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.72; margin-top: 4px; }
-.cd-l { font-size: 12px; opacity: 0.8; text-align: center; margin-top: 8px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 20%, transparent); padding-top: 8px; }
+/* slim countdown + streak, one line above the plan */
+.hstats { display: flex; align-items: stretch; gap: 8px; flex-shrink: 0; }
+.count, .streakb { display: flex; align-items: center; min-height: 56px; padding: 8px 16px; border-radius: 16px; }
+.count { gap: 14px; background: var(--cd-bg); color: var(--cd-ink); }
+.cd { display: flex; align-items: baseline; gap: 6px; }
+.cd b, .streakb b { font-family: var(--display); font-size: 32px; line-height: 1; font-weight: 600; letter-spacing: -0.01em; }
+.cd span { font-size: 14px; font-weight: 600; }
+.cd-l { display: flex; flex-direction: column; font-size: 13px; line-height: 1.35; padding-left: 14px; border-left: 1px solid color-mix(in srgb, currentColor 28%, transparent); white-space: nowrap; }
+.cd-t { font-weight: 600; }
+.streakb { gap: 8px; background: var(--soft); color: var(--accent-ink); }
+.streakb span { font-size: 13px; font-weight: 600; line-height: 1.2; }
 @media (max-width: 759px) {
   .hero { flex-direction: column; align-items: stretch; gap: 14px; padding: 8px 2px 16px; }
   .h1 { font-size: 34px; }
-  .count { padding: 12px 10px 10px; }
-  .cd { justify-content: center; }
-  .cu { min-width: 0; flex: 1; }
-  .cu b { font-size: 32px; }
-  .cd > i { font-size: 24px; }
+  .count { flex: 1; }
+  .count, .streakb { padding: 8px 12px; min-height: 52px; }
+  .cd b, .streakb b { font-size: 28px; }
+  .streakb span { max-width: 5ch; }
 }
 
 .banner { font-size: 14px; padding: 12px 14px; border-radius: 12px; background: var(--soft); color: var(--accent-ink); margin-bottom: 16px; }
@@ -291,7 +294,6 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .jlab span i { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
 .jlab span.on { color: var(--ink); font-weight: 700; }
 .jlab em { font-style: normal; font-weight: 400; color: var(--muted); }
-.journey-card { margin-bottom: 20px; gap: 12px; }
 
 /* week list */
 .wlist { display: flex; flex-direction: column; margin: -4px 0; }
@@ -322,9 +324,6 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .mc.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
 .mc i { position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 999px; background: var(--mai-dot); }
 .mc.t-to i, .mc.t-exam i { background: var(--cd-ink); }
-
-/* streak chip */
-.chip.streak { background: var(--ink); color: var(--card); }
 
 /* daily recall */
 .recall .rq { padding: 16px; border-radius: 14px; background: var(--soft); }
@@ -453,9 +452,8 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .linkbtn { border: none; background: none; padding: 0; color: var(--accent-ink); font-weight: 600; font-size: 13px; text-decoration: underline; min-height: 32px; }
 
 /* ---------- journey + week goals ---------- */
-.journey-card { gap: 0; }
-.journey-card .jl { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.goals { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; min-width: 0; }
+.journey-card { gap: 12px; margin: 32px 0 16px; }
+.goals { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .grow3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
 .goal { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .goal svg { flex-shrink: 0; }
@@ -466,12 +464,57 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .goal b { font-size: 17px; font-weight: 700; } .goal b small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .goal span { font-size: 12px; color: var(--muted); }
 .behind { font-size: 13px; font-weight: 600; color: var(--accent-ink); background: var(--soft); padding: 8px 12px; border-radius: 10px; }
-@media (min-width: 820px) {
-  .journey-card { flex-direction: row; align-items: stretch; gap: 0; }
-  .journey-card .jl { flex: 1 1 0; padding-right: 24px; }
-  .goals { flex: 0 0 360px; border-top: none; margin-top: 0; padding-top: 0; padding-left: 24px; border-left: 1px solid var(--line); justify-content: center; }
+
+/* ---------- Today: plan + logging first, the overview below ---------- */
+.dayhead { align-items: center; padding: 0 4px 16px; }
+.dayhead .h1 { font-size: 38px; margin: 0 0 8px; }
+.dayhead .chips { align-items: center; }
+.hdate { font-size: 15px; font-weight: 600; color: var(--ink2); margin-right: 6px; }
+.col, .overview { container-type: inline-size; }
+.sub { font-size: 14px; font-weight: 600; color: var(--ink2); }
+.gorow { display: flex; gap: 8px; align-items: flex-end; }
+.gorow .f { flex: 1; }
+.gorow .btn, .withgo .btn { min-height: 44px; font-size: 14px; }
+.withgo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.gorow .pill.r span { min-height: 44px; }
+.quick { gap: 10px; }
+.ckrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ckrow > :first-child { display: flex; flex-direction: column; line-height: 1.35; }
+.ckrow b { font-weight: 600; font-size: 15px; }
+.ckrow span span, .ckrow label span { font-size: 13px; color: var(--muted); }
+.ckrow input { width: 88px; height: 44px; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); padding: 0 12px; font-size: 16px; text-align: right; }
+
+/* a step's buttons sit on its own line, or beside it when the plan is wide */
+.plan .bar { margin: -4px 0 0; }
+.step .inline { grid-column: 2 / -1; margin-top: -4px; }
+.step .dur { grid-column: 3; grid-row: 1; }
+@container (min-width: 600px) {
+  .plan .step { grid-template-columns: auto minmax(0, 1fr) auto 84px; align-items: center; padding-top: 13px; padding-bottom: 13px; }
+  .plan .step:first-child { padding-top: 13px; }
+  .plan .step .dur { grid-column: 4; grid-row: 1; justify-self: end; }
+  .plan .step .inline { grid-column: 3; margin: 0; flex-wrap: nowrap; }
+  .chg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (min-width: 820px) and (max-width: 1099px) { .goals { flex-basis: 300px; } }
+.chg { display: grid; gap: 20px; align-items: start; }
+.overview { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 820px) {
+  .grid.day { grid-template-columns: minmax(0, 1fr) 312px; gap: 16px; }
+  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview > :nth-child(3) { grid-column: 1 / -1; }
+  .overview > :nth-child(3) .ev-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fab-today { display: none; } /* logging sits next to the plan */
+}
+@media (min-width: 1100px) {
+  .grid.day { grid-template-columns: minmax(0, 1fr) 356px; }
+  .overview:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview > :nth-child(3) { grid-column: auto; }
+  .overview > :nth-child(3) .ev-list { display: flex; }
+}
+@media (max-width: 759px) {
+  .dayhead { gap: 12px; padding: 0 2px 14px; align-items: stretch; }
+  .dayhead .h1 { font-size: 30px; }
+  .journey-card { margin-top: 24px; }
+}
 
 .more-link { display: inline-flex; align-items: center; min-height: 36px; padding: 0 10px; margin: -8px -10px -8px 0; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--accent-ink); text-decoration: none; }
 @media (hover: hover) { .more-link:hover { background: var(--soft); } }
@@ -611,7 +654,10 @@ html.printview .fab, html.printview .tabbar { display: none; }
 .ev-x { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line2); background: var(--card); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--on, #fff); padding: 0; }
 .ev-x.on { background: var(--accent); border-color: var(--accent); }
 .ev-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .ev-x { width: 40px; height: 40px; } }
+@media (pointer: coarse), (max-width: 1199px) { .ev-x { width: 44px; height: 44px; } }
+.plan .evl { padding: 5px 6px 5px 12px; border-radius: 12px; }
+.plan .evl.admin { background: var(--well); color: var(--ink); }
+.plan .evl.due { flex-wrap: nowrap; }
 
 .evlines { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 4px; }
 .evl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 12px; border-radius: 10px; background: var(--soft); color: var(--accent-ink); font-size: 13.5px; }
@@ -620,3 +666,14 @@ html.printview .fab, html.printview .tabbar { display: none; }
 .evl .btn.sm { margin-left: auto; }
 .evl .evdone { margin-left: auto; font-style: normal; font-weight: 700; font-size: 12.5px; }
 .btn.sm { min-height: 34px; padding: 0 12px; font-size: 12.5px; }
+
+/* fingers: iPad and phone */
+@media (pointer: coarse), (max-width: 1199px) {
+  .btn, .btn.sm, .rbtns .btn, .mini-go, .minisel, .more-link { min-height: 44px; }
+  .minisel, .mini-go { height: 44px; }
+  .nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pill.r span, .segk span, .tabs2 button, .seg button { min-height: 44px; }
+  .x { width: 44px; height: 44px; }
+  .linkbtn, details summary { min-height: 44px; display: inline-flex; align-items: center; }
+  .tsel select { inset: -6px 0; height: calc(100% + 12px); }
+}
