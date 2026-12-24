@@ -137,7 +137,8 @@ export function weeklySeries(plan, logs, today) {
 }
 
 // ---------- suggestions ----------
-export function suggestions(plan, logs, settings, today, materialize) {
+// ownDay(id): the date of the review or drill day a subject would get as Priority, or null when none is free.
+export function suggestions(plan, logs, settings, today, materialize, { ownDay = () => null, gaps = [] } = {}) {
   const out = [];
   const dismissed = settings.dismissed || {};
   const tiers = settings.tiers || {};
@@ -154,9 +155,17 @@ export function suggestions(plan, logs, settings, today, materialize) {
     if (!to) return;
     const key = `tier:${s.id}:${to}:${wk}`;
     if (dismissed[key]) return;
-    const effect = to === 'P' ? 'It gets more review and drill slots.' : to === 'M' ? 'Its drill slots go to weaker subjects; TOs keep it fresh.' : 'It keeps drills but frees a Priority slot.';
+    const own = to === 'P' ? ownDay(s.id) : null;
+    const effect = to === 'P' ? (own ? `It gets a review or drill day on <b>${label(own)}</b>.` : 'No review or drill day is free for it before the CBT, so give it a questions day yourself.') : to === 'M' ? 'Its drill slots go to weaker subjects; TOs keep it fresh.' : 'It keeps drills but frees a Priority slot.';
     out.push({ key, tone: to === 'M' ? 'good' : 'warn', text: `${SUBJECT[s.id].name} ${why}. Move it from ${TIERS[s.tier]} to <b>${TIERS[to]}</b>? ${effect}`, accept: { kind: 'tier', subj: s.id, tier: to } });
   });
+
+  // 1b. Priority subjects the plan has no day for: say so instead of promising it.
+  if (gaps.length && today < exam) {
+    const key = `gap:${gaps.join('+')}`;
+    const names = gaps.map((id) => SUBJECT[id].name).join(', ');
+    if (!dismissed[key]) out.push({ key, tone: 'warn', text: `<b>${names}</b> ${gaps.length > 1 ? 'are' : 'is'} Priority, but no review or drill day is free for ${gaps.length > 1 ? 'them' : 'it'} before the CBT. To make room, open a TO day in the Calendar and turn it into a drill day, or do its questions on a day you pick.`, accept: { kind: 'ack' } });
+  }
 
   // 2. Energy ≤ 2 for 3 logged days in a row.
   const e = [0, 1, 2].map((i) => (logs[addDays(today, -i)] || {}).energy);

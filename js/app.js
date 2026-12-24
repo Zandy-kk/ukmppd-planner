@@ -1,4 +1,4 @@
-import { buildPlan, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, events as EVENTS } from './schedule.js';
+import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, events as EVENTS } from './schedule.js';
 import { store } from './store.js';
 import * as S from './stats.js';
 
@@ -43,6 +43,24 @@ function plan() {
   const k = JSON.stringify([st, weakest]);
   if (k !== cache.key) cache = { key: k, plan: buildPlan(st, { weakest }) };
   return cache.plan;
+}
+// Moving a subject to Priority: remember from when, so the plan looks for a day that is still ahead.
+function tierPatch(id, tier) {
+  const st = settings(); const today = todayStr();
+  const started = Object.values(store.day(today).done || {}).some(Boolean);
+  const tierSince = { ...(st.tierSince || {}) };
+  if (tier === 'P') tierSince[id] = started ? addDays(today, 1) : today; else delete tierSince[id];
+  return { tiers: { ...(st.tiers || {}), [id]: tier }, tierSince };
+}
+// The review or drill day a subject gets if you make it Priority now, or null when none is free.
+function ownDayIf(id) {
+  const st = { ...settings(), ...tierPatch(id, 'P') };
+  return nextFocusDay(buildPlan(st, { weakest: S.weakestIds(store.allDays(), st.tiers) }), id, st.tierSince[id]);
+}
+function tierToast(id) {
+  const st = settings(); if (tierOf(id, st.tiers) !== 'P') return `${short(id)} → ${TIERS[tierOf(id, st.tiers)]}`;
+  const d = nextFocusDay(plan(), id, (st.tierSince || {})[id] || todayStr());
+  return `${short(id)} → Priority. ${d ? `Its day: ${label(d)}.` : 'No review or drill day is free for it before the CBT.'}`;
 }
 const materialize = (pd, log) => mat(pd, log, settings());
 const dayOf = (date) => { const pd = plan().find((d) => d.date === date); return pd ? materialize(pd, store.day(date)) : null; };
@@ -596,8 +614,13 @@ function heatmapCard() {
   </section>`;
 }
 
+function gapNote() {
+  const g = priorityGaps(plan(), settings()); if (!g.length || todayStr() >= settings().examDate) return '';
+  return `<p class="banner warn" style="margin:0 0 8px">No review or drill day is free for ${g.map((id) => esc(SUBJECT[id].name)).join(', ')} before the CBT.</p>`;
+}
+const suggestionList = () => S.suggestions(plan(), store.allDays(), settings(), todayStr(), materialize, { ownDay: ownDayIf, gaps: priorityGaps(plan(), settings()) });
 function suggestionCards() {
-  const list = S.suggestions(plan(), store.allDays(), settings(), todayStr(), materialize).slice(0, 2);
+  const list = suggestionList().slice(0, 2);
   return list.map((s) => `<section class="card sugg" aria-label="Suggestion">
     <div class="eyebrow"><span class="dot ${s.tone === 'warn' ? 'warn' : ''}"></span>Suggestion</div>
     <p>${s.text}</p>
@@ -905,7 +928,7 @@ function viewSettings() {
       </section>
     </div>
     <div class="col">
-      <section class="card"><div class="card-h"><span class="ttl">Subject tiers</span><span class="meta">You can also change these on Today and Stats</span></div>${groups}</section>
+      <section class="card"><div class="card-h"><span class="ttl">Subject tiers</span><span class="meta">You can also change these on Today and Stats</span></div>${gapNote()}${groups}</section>
       <section class="card"><span class="ttl">Account and sync</span>${acct}</section>
       <section class="card"><span class="ttl">Backup</span>
         <div class="srow"><div class="sl"><span class="lbl">Your data as a file</span><span>Download or restore everything</span></div>
@@ -1027,14 +1050,15 @@ $app.addEventListener('click', async (ev) => {
     case 'delset': { const sets = [...S.daySets(store.day(date))]; sets.splice(+el.dataset.i, 1); writeDay(date, { sets }); break; }
     case 'accept': case 'dismiss': {
       const key = el.dataset.key;
-      const s = S.suggestions(plan(), store.allDays(), st, todayStr(), materialize).find((x) => x.key === key);
+      const s = suggestionList().find((x) => x.key === key);
       const patch = { dismissed: { ...(st.dismissed || {}), [key]: true } };
       if (act === 'accept' && s) {
-        if (s.accept.kind === 'tier') patch.tiers = { ...(st.tiers || {}), [s.accept.subj]: s.accept.tier };
+        if (s.accept.kind === 'tier') Object.assign(patch, tierPatch(s.accept.subj, s.accept.tier));
         if (s.accept.kind === 'qFactor') { const ov = { ...(st.overrides || {}) }; s.accept.dates.forEach((dd) => { ov[dd] = { ...(ov[dd] || {}), qFactor: s.accept.f }; }); patch.overrides = ov; }
-        if (s.accept.kind !== 'ack') toast('Plan updated.');
       }
-      store.updateSettings(patch); break;
+      store.updateSettings(patch);
+      if (act === 'accept' && s && s.accept.kind !== 'ack') toast(s.accept.kind === 'tier' ? tierToast(s.accept.subj) : 'Plan updated.');
+      break;
     }
     case 'ovtype': { const ov = { ...(st.overrides || {}) }; ov[date] = { type: el.dataset.v }; store.updateSettings({ overrides: ov }); toast('Day changed.'); break; }
     case 'ovreset': { const ov = { ...(st.overrides || {}) }; delete ov[date]; store.updateSettings({ overrides: ov }); break; }
@@ -1083,7 +1107,7 @@ $app.addEventListener('change', async (ev) => {
     return;
   }
   const k = el.dataset.in; if (!k) return; const date = el.dataset.date;
-  if (k === 'tier') { const st = settings(); store.updateSettings({ tiers: { ...(st.tiers || {}), [el.dataset.id]: el.value } }); el.blur(); toast(`${short(el.dataset.id)} → ${TIERS[el.value]}`); return; }
+  if (k === 'tier') { store.updateSettings(tierPatch(el.dataset.id, el.value)); el.blur(); toast(tierToast(el.dataset.id)); return; }
   if (k === 'themeset') { setTheme(el.value); return; }
   if (k === 'modesubj') { ui.modeSubj = el.value; el.blur(); return; }
   if (k && k.startsWith('ee-')) { (ui.editVals || (ui.editVals = {}))[k.slice(3)] = el.value; return; }

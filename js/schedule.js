@@ -135,6 +135,48 @@ function pairUp(list) {
   return pairs;
 }
 
+// ---------- the Priority promise ----------
+// A subject has its "own day" when a review or drill day has a question set for it.
+// Next to the official try-out review there is only room for one subject.
+const placesOf = (day) => (day.type === 'review' || (day.type === 'drill' && !day.afterOfficial) ? [0, 1] : day.type === 'drill' ? [0] : []);
+const focusOf = (day) => (day.type === 'catchup' ? day.catchup.flatMap((x) => focusOf(x.content)) : placesOf(day).map((i) => day.subjects[i]));
+const priorityIds = (tiers) => LECTURE_ORDER.filter((id) => tierOf(id, tiers) === 'P');
+// Days before you moved a subject to Priority don't count for it (settings.tierSince).
+const sinceOf = (st) => (id) => ((st.tierSince || {})[id] || st.startDate);
+export function nextFocusDay(plan, id, from) { const d = plan.find((x) => x.date >= from && focusOf(x).includes(id)); return d ? d.date : null; }
+// Priority subjects the plan has no review or drill day for.
+export function priorityGaps(plan, settingsIn = {}) {
+  const st = { ...DEFAULT_SETTINGS, ...settingsIn }; const since = sinceOf(st);
+  return priorityIds(st.tiers || {}).filter((id) => !nextFocusDay(plan, id, since(id)));
+}
+function focusTitle(day) {
+  const [a, b] = day.subjects.map((id) => SUBJECT[id].short);
+  if (day.type === 'review') return `Review · ${a} + ${b}`;
+  return day.afterOfficial ? `Official TO review + drill · ${a}` : `Drill · ${a} + ${b}${day.osceWed !== undefined ? ' · OSCE' : ''}`;
+}
+// Gives every Priority subject without a day one of the existing places. It takes from Strengthen and Maintain
+// first, then from Priority subjects that have several, and never touches a subject's only Priority day.
+function placePriority(days, tiers, since, { canTouch = () => true, notBefore = since } = {}) {
+  const has = (id, list) => nextFocusDay(list, id, since(id));
+  const P = priorityIds(tiers);
+  const missing = P.filter((id) => !has(id, days));
+  if (!missing.length) return;
+  const places = days.filter(canTouch).flatMap((day) => placesOf(day).map((i) => ({ day, i, keep: null })));
+  const fixed = days.filter((d) => !canTouch(d));
+  P.filter((id) => !missing.includes(id) && !has(id, fixed)).forEach((id) => { places.find((p) => p.day.subjects[p.i] === id && p.day.date >= since(id)).keep = id; });
+  const count = (id) => days.filter((d) => d.date >= since(id) && focusOf(d).includes(id)).length;
+  const cost = (p, id) => { const v = p.day.subjects[p.i], n = count(v); return v === id ? 0 : tierOf(v, tiers) !== 'P' ? (n > 1 ? 1 : 3) : n > 2 ? 2 : 4; };
+  const put = (p, id) => { p.keep = id; p.day.subjects = p.day.subjects.map((x, i) => (i === p.i ? id : x)); p.day.title = focusTitle(p.day); };
+  const place = (id, tried) => {
+    const open = places.filter((p) => !tried.has(p) && p.day.date >= notBefore(id) && (p.day.afterOfficial || p.day.subjects[1 - p.i] !== id));
+    const free = open.filter((p) => !p.keep).sort((a, b) => cost(a, id) - cost(b, id))[0];
+    if (free) { put(free, id); return true; }
+    for (const p of open) { const was = p.keep; tried.add(p); if (place(was, tried)) { put(p, id); return true; } }
+    return false;
+  };
+  missing.forEach((id) => place(id, new Set()));
+}
+
 // ---------- step templates ----------
 // Each step: { key, title, detail, hours, kind } — kind: lecture | rewatch | practice | to | review | anki | other
 const S_ = (key, title, detail, hours, kind = 'other', extra = {}) => ({ key, title, detail, hours, kind, ...extra });
@@ -408,6 +450,9 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   // Weekly OSCE practice on Wednesday drill days once the material is done.
   if (st.osceDate) days.filter((x) => x.type === 'drill' && dow(x.date) === 3 && !x.afterOfficial).forEach((day, i) => { day.osceWed = i % OSCE_WED.length; });
 
+  const since = sinceOf(st);
+  placePriority(days, tiers, since);
+
   // ---------- your changes: swaps (within 7 days) and "change today" modes ----------
   const byDate = Object.fromEntries(days.map((d) => [d.date, d]));
   const content = (d) => ({ type: d.type, subjects: (d.subjects || []).slice(), lecture: d.lecture || null, title: d.title, flex: d.flex, ...(d.osceWed !== undefined ? { osceWed: d.osceWed } : {}) });
@@ -417,6 +462,8 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
     delete ca.osceWed; delete cb.osceWed; // OSCE topics stay in their weekly order
     Object.assign(A, cb, { moved: { from: b } }); Object.assign(B, ca, { moved: { from: a } });
   });
+  // Where each Priority subject stands before you change days, so a lost day is replaced later, never in the past.
+  const lastFocus = Object.fromEntries(priorityIds(tiers).map((id) => [id, days.filter((d) => focusOf(d).includes(id)).map((d) => d.date).pop()]));
   const modes = st.modes || {};
   const buffers = {};
   Object.keys(modes).sort().forEach((date) => {
@@ -486,10 +533,16 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
       if (ov.type === 'drill') { day.subjects = [dq[extraDrill % dq.length], dq[(extraDrill + 1) % dq.length]]; extraDrill += 2; }
     }
     if ((day.type === 'drill' || day.type === 'review') && (ov.s1 || ov.s2)) day.subjects = [ov.s1 || day.subjects[0], ov.s2 || day.subjects[1]];
-    if (day.type === 'drill' && !day.afterOfficial) day.title = `Drill · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}${day.osceWed !== undefined ? ' · OSCE' : ''}`;
-    if (day.type === 'drill' && day.afterOfficial) day.title = `Official TO review + drill · ${SUBJECT[day.subjects[0]].short}`;
     if (day.type !== 'drill') delete day.osceWed;
-    if (day.type === 'review') day.title = `Review · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}`;
+  });
+  // Your changes may have removed a Priority subject's only day: use another place, but never one you picked yourself.
+  placePriority(days, tiers, since, {
+    canTouch: (d) => { const ov = overrides[d.date] || {}; return !d.moved && !d.mode && !ov.s1 && !ov.s2; },
+    notBefore: (id) => (lastFocus[id] > since(id) ? lastFocus[id] : since(id)),
+  });
+  days.forEach((day) => {
+    const ov = overrides[day.date] || {};
+    if (day.type === 'drill' || day.type === 'review') day.title = focusTitle(day);
     day.steps = day.type === 'catchup' ? catchupSteps(day, st) : stepsFor(day, st);
     day.hours = day.steps.filter((s) => !s.optional).reduce((n, s) => n + s.hours, 0);
     day.targets = targetsFor(day, st, ov.qFactor || 1);
