@@ -117,6 +117,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .cd-t { font-weight: 600; }
 .streakb { gap: 8px; background: var(--soft); color: var(--accent-ink); }
 .streakb span { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.streakb small { display: block; font-size: 12px; font-weight: 500; }
 @media (max-width: 759px) {
   .hero { flex-direction: column; align-items: stretch; gap: 14px; padding: 8px 2px 16px; }
   .h1 { font-size: 34px; }
@@ -397,7 +398,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 
 /* ---------- settings ---------- */
 .settings { display: grid; gap: 16px; }
-.settings > .col > .card:last-child { flex: 1; }
+.settings > .col > .card { flex: 1 0 auto; }
 @media (min-width: 820px) { .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
 .srow { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
 .card > .ttl + .srow, .card > .card-h + .srow, .tgh + .srow { border-top: none; padding-top: 2px; }
@@ -513,7 +514,10 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .overview .mc { aspect-ratio: auto; min-height: 44px; }
 /* both columns end on the same line: the plan's rows share out any spare height */
 .grid.day { align-items: stretch; }
-.grid.day .plan { flex: 1; }
+.grid.day .plan { flex: 5 0 auto; }
+.grid.day > .col > .recall { flex: 4 0 auto; }
+.recall .rlist { flex: 1; }
+.recall .ritem { flex: 1 0 auto; }
 .col.measure > .card { flex: none !important; }
 .plan .steps { flex: 1; }
 .plan .step { flex: 1 0 auto; }
@@ -703,6 +707,35 @@ html.printview .fab, html.printview .tabbar { display: none; }
 .evl .evdone { margin-left: auto; font-style: normal; font-weight: 700; font-size: 12.5px; }
 .btn.sm { min-height: 34px; padding: 0 12px; font-size: 12.5px; }
 
+/* missed topics: search, tap, done */
+.ts { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.ts-q { width: 100%; height: 44px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 0 12px; font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+.ts-q:focus { background: var(--card); }
+.ts-res { position: absolute; z-index: 5; top: 48px; left: 0; right: 0; max-height: 308px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: 12px; border: 1px solid var(--line2); background: var(--card); box-shadow: 0 12px 28px rgba(40, 24, 18, 0.18); }
+.ts-res[hidden] { display: none; }
+.ts-res button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: none; border-radius: 8px; background: transparent; color: var(--ink); font-size: 14px; text-align: left; }
+.ts-res button b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ts-res button span { flex-shrink: 0; font-size: 12px; color: var(--muted); }
+.ts-res button.on { background: var(--soft); }
+.ts-res .none { justify-content: flex-start; flex-wrap: wrap; gap: 4px; color: var(--muted); }
+.ts-res .none b { color: var(--accent-ink); }
+@media (hover: hover) { .ts-res button:hover { background: var(--soft); } }
+.sheet .ts-res { position: static; max-height: 40vh; box-shadow: none; }
+.ts-add:empty { display: none; }
+.ts-add ul { list-style: none; margin: 0; padding: 0; }
+.ts-add li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; font-size: 14px; border-top: 1px solid var(--line); }
+.ts-add li:first-child { border-top: none; }
+.ts-add li span { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--mai); }
+.ts-add li b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.undo { min-height: 36px; padding: 0 8px; border: none; background: transparent; color: var(--accent-ink); font-size: 13px; font-weight: 600; }
+.typed > form, .typed > .typedform { margin-top: 10px; }
+.typedform { display: flex; flex-direction: column; gap: 14px; }
+.mcask { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.mcform { display: grid; gap: 12px; }
+@media (min-width: 480px) { .mcform { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mcform .btn { grid-column: 1 / -1; } }
+.mcask .btn { flex-shrink: 0; }
+#mc-card .sl span + span { overflow-wrap: anywhere; }
+
 /* fingers: iPad and phone */
 @media (pointer: coarse), (max-width: 1199px) {
   .btn, .btn.sm, .rbtns .btn, .mini-go, .minisel, .more-link { min-height: 44px; }
@@ -710,6 +743,7 @@ html.printview .fab, html.printview .tabbar { display: none; }
   .nav a { display: inline-flex; align-items: center; min-height: 44px; }
   .pill.r span, .segk span, .tabs2 button, .seg button { min-height: 44px; }
   .x { width: 44px; height: 44px; }
+  .undo { min-height: 44px; }
   .linkbtn, details summary { min-height: 44px; display: inline-flex; align-items: center; }
   .tsel select { inset: -6px 0; height: calc(100% + 12px); }
 }

@@ -1,8 +1,8 @@
 // Offline support. Network first (so updates show up straight away), cache as fallback.
 // Bump VERSION whenever you change files.
-const VERSION = 'ukmppd-v13';
+const VERSION = 'ukmppd-v14';
 const SHELL = [
-  './', './index.html', './css/styles.css', './js/app.js', './js/schedule.js', './js/stats.js', './js/store.js', './js/config.js',
+  './', './index.html', './css/styles.css', './js/app.js', './js/schedule.js', './js/stats.js', './js/store.js', './js/medcards.js', './js/config.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname.endsWith('supabase.co')) return; // never cache API calls
+  if (url.hostname.endsWith('supabase.co') || url.pathname.includes('/api/')) return; // never cache API calls (planner database, Medcards)
   const cacheable = url.origin === location.origin || url.hostname.includes('fonts') || url.hostname.includes('jsdelivr');
   if (!cacheable) return;
   e.respondWith(

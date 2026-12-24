@@ -1,6 +1,7 @@
-import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, events as EVENTS } from './schedule.js';
+import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, studyDay, events as EVENTS } from './schedule.js';
 import { store } from './store.js';
 import * as S from './stats.js';
+import { createMedcards, searchTopics, subjectOf } from './medcards.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +15,29 @@ function todayStr() {
   if (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) return q;
   return realTodayStr();
 }
-function realTodayStr() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+const realTodayStr = () => studyDay(Date.now()); // changes at 04:00 WITA, like Medcards
+
+// ---------- Medcards ----------
+const local = { getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) };
+const mc = createMedcards({
+  cfg: window.UKMPPD_CONFIG || {}, storage: local, createClient: window.supabase && window.supabase.createClient, fetchFn: (...a) => fetch(...a),
+  misses: () => store.topicMisses(), today: todayStr, onChange: () => { if (document.querySelector('.signin')) return; tickFromMedcards(); render(); },
+});
+// Cards finished in Medcards tick the step here, once a day. Not before the newest cloud copy is in, so it can't overwrite another device.
+function tickFromMedcards() {
+  const t = todayStr(); const s = mc.status(t);
+  if (!s || !s.finished || !store.ready || (store.mode === 'cloud' && store.status !== 'idle')) return;
+  const day = dayOf(t); const log = store.day(t);
+  if (!day || log.mcDone || !day.steps.some((x) => x.key === 'anki')) return;
+  writeDay(t, { done: { ...(log.done || {}), anki: true }, anki: s.done, mcDone: true });
+}
+async function refreshMedcards() { if (!mc.connected) return; await store.sync(); await mc.refresh(); }
+// One streak: the one from Medcards when connected, otherwise the planner's own.
+function streakNow() {
+  const t = todayStr(); const m = mc.streak(t, addDays(t, -1));
+  if (m) return { n: m.current, toGo: m.fresh && !m.todayCounts ? m.cardsToGo : 0, restores: m.restoresLeft, medcards: true };
+  return { n: S.streaks(S.heatmap(plan(), store.allDays(), t, materialize), t).current, toGo: 0 };
+}
 
 const I = {
   check: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>`,
@@ -74,7 +97,7 @@ function writeDay(date, patch) {
 }
 
 // ---------- UI state ----------
-const ui = { print: { scope: 'open', group: 'subject' }, pref: {}, err: { open: true, rewatch: false, subj: '' }, errDraft: {}, confirmReset: false, timer: null, recall: {}, sheet: null };
+const ui = { print: { scope: 'open', group: 'subject' }, pref: {}, err: { open: true, rewatch: false, subj: '' }, errDraft: {}, confirmReset: false, timer: null, recall: {}, sheet: null, topicQ: '', typedOpen: false };
 
 // ---------- theme (per device) ----------
 const THEME_KEY = 'ukmppd.theme';
@@ -267,8 +290,8 @@ function viewDay(date, isToday) {
   const uniq = [...new Set(day.subjects || [])];
   const tiers = uniq.map((id) => tierSelect(id, uniq.length > 1)).join('');
   const chips = `${tiers}<span class="chip">${TYPE_LABEL[day.type]}</span>${day.ramadan ? '<span class="chip">Ramadan</span>' : ''}${day.partTime ? '<span class="chip">After 15:00</span>' : ''}`;
-  const streak = live ? S.streaks(S.heatmap(P, store.allDays(), todayStr(), materialize), todayStr()).current : 0;
-  const streakHTML = streak ? `<div class="streakb"><b>${streak}</b><span>day streak</span></div>` : '';
+  const streak = live ? streakNow() : { n: 0 };
+  const streakHTML = streak.n || streak.toGo ? `<div class="streakb"><b>${streak.n}</b><span>day streak${streak.toGo ? `<small>${streak.toGo} card${streak.toGo > 1 ? 's' : ''} to go</small>` : ''}</span></div>` : '';
   const back = isToday ? '' : `<a href="#cal" class="btn" style="margin-bottom:10px">${I.back}Calendar</a>`;
   const hero = `${back}<section class="hero dayhead"><div>
       <h1 class="h1">${esc(heading)}</h1><div class="chips"><span class="hdate">${label(date, { long: true })}</span>${chips}</div></div>
@@ -306,6 +329,9 @@ function planCard(day, log, live) {
       const items = errs.filter((e) => e.rewatch && !e.closed && e.subj === s.subj);
       extra = items.length ? `<ul class="rw">${items.slice(0, 4).map((e) => `<li>${esc(e.note)}</li>`).join('')}${items.length > 4 ? `<li>+${items.length - 4} more in Errors</li>` : ''}</ul>` : '<div class="sd">No flagged items yet. Skim the lecture chapters you found hardest.</div>';
     }
+    const cards = s.kind === 'anki' && live ? mc.status(day.date) : null;
+    if (cards) s = { ...s, title: 'Medcards', detail: cards.finished ? 'Done for today' : `${cards.due} due · ${cards.newLeft} new left` };
+    if (s.kind === 'anki' && live && mc.url) acts = `<div class="inline"><a class="btn ${s.key === nowKey ? 'p' : ''}" href="${esc(mc.url)}" target="_blank" rel="noopener">Open Medcards</a></div>`;
     if (live && (s.kind === 'practice' || s.kind === 'to') && !done) {
       const mins = s.kind === 'to' ? settings().toMinutes : Math.round(s.hours * 60);
       const running = ui.timer && ui.timer.key === s.key;
@@ -314,7 +340,7 @@ function planCard(day, log, live) {
     return `<div class="step ${done ? 'done' : ''} ${s.key === nowKey ? 'now' : ''}">
       <button class="ck" data-act="step" data-date="${day.date}" data-key="${esc(s.key)}" aria-pressed="${done}" aria-label="${done ? 'Mark not done' : 'Mark done'}: ${esc(s.title)}"><i>${done ? I.check() : ''}</i></button>
       <div><div class="st">${esc(s.title)}${s.optional ? '<span class="opt">optional</span>' : ''}</div><div class="sd">${esc(s.detail)}</div>${extra}</div>${acts}
-      <span class="dur">${s.kind === 'anki' && day.targets.anki ? day.targets.anki + ' cards' : '~' + fmtH(s.hours)}</span></div>`;
+      <span class="dur">${cards ? `${cards.done} of ${cards.goal}` : s.kind === 'anki' && day.targets.anki ? day.targets.anki + ' cards' : '~' + fmtH(s.hours)}</span></div>`;
   }).join('');
   return `<section class="card plan" aria-label="Today's plan">
     <div class="card-h"><span class="ttl">${live ? "Today's plan" : 'Plan'}</span><span class="meta">${doneReq} of ${req.length} done · ${fmtH(h)} of ~${fmtH(day.hours)}</span></div>
@@ -385,14 +411,48 @@ function missCard(day) {
   const m = ui.missPref || {};
   const sel = (m.subj && m.subj !== '__other' ? m.subj : m.subjOther) ?? (day.subjects || [])[0] ?? '';
   const n = store.errors().filter((e) => e.date === day.date).length;
-  return `<section class="card" aria-label="Quick miss">
+  return `<section class="card misscard" aria-label="Quick miss">
     <div class="card-h"><span class="ttl">Quick miss</span>${n ? `<span class="meta">${n} today</span>` : ''}</div>
-    <form class="logform missform quick" data-date="${day.date}" data-other="1" autocomplete="off"><input type="hidden" name="subj" value="__other">
+    ${topicSearch(day.date)}
+    ${typedNote(`<form class="logform missform quick" data-date="${day.date}" data-other="1" autocomplete="off"><input type="hidden" name="subj" value="__other">
       <div class="f"><input name="note" enterkeyhint="done" placeholder="What did you miss?" aria-label="What did you miss?" maxlength="200"></div>
       <div class="gorow"><div class="f"><select name="subjOther" aria-label="Which subject"><option value="">No subject / mixed</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><button class="btn p" type="submit">Add</button></div>
       <details><summary>Add why you missed it</summary><div class="gorow" style="margin-top:4px"><div class="f"><select name="cat" aria-label="Why you missed it">${CATEGORIES.map((c) => `<option ${(m.cat || CATEGORIES[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div><label class="pill r rw"><input type="checkbox" name="rw"><span>Rewatch</span></label></div></details>
-    </form></section>`;
+    </form>`)}</section>`;
 }
+
+// Missed topics: type 2-3 letters, tap the topic, done. The list comes from Medcards and stays on the device.
+function topicSearch(date) {
+  if (!mc.topics.length) return mc.connected ? '<p class="meta" style="margin:0">The topic list from Medcards isn’t here yet, so type the miss for now.</p>' : '';
+  return `<div class="ts" data-date="${date}">
+    <input class="ts-q" type="search" data-in="topicq" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Which topic did you miss?" placeholder="Search a topic, e.g. GNAPS" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${esc(ui.topicQ)}">
+    <div class="ts-res" role="listbox" aria-label="Topics" hidden></div>
+    <div class="ts-add" role="status">${topicsAdded(date)}</div></div>`;
+}
+const typedNote = (form) => (mc.topics.length ? `<details class="typed" ${ui.typedOpen ? 'open' : ''}><summary>Type a note instead</summary>${form}</details>` : form);
+const topicMissesOn = (date) => store.errors().filter((e) => e.topicId && e.on === date);
+function topicsAdded(date) {
+  const list = topicMissesOn(date); if (!list.length) return '';
+  return `<ul>${list.slice(0, 4).map((e) => `<li><span>${I.check(12)}<b>${esc(e.topic || e.note)}</b></span><button type="button" class="undo" data-act="topicundo" data-id="${e.id}" aria-label="Undo: ${esc(e.topic || e.note)}">Undo</button></li>`).join('')}</ul>${list.length > 4 ? `<p class="meta" style="margin:0">+${list.length - 4} more in <a href="#errors">Errors</a></p>` : ''}`;
+}
+// Results are painted straight into the page: a full redraw would interrupt typing.
+function paintTopics(box, active = 0) {
+  const q = box.querySelector('.ts-q'), res = box.querySelector('.ts-res'); const query = q.value.trim();
+  const list = searchTopics(mc.topics, query); const added = new Set(topicMissesOn(box.dataset.date).map((e) => e.topicId));
+  const open = document.activeElement === q && query.length >= 2;
+  res.hidden = !open; q.setAttribute('aria-expanded', open);
+  if (!open) { res.innerHTML = ''; return; }
+  res.innerHTML = list.length ? list.map((t, i) => `<button type="button" role="option" tabindex="-1" class="${i === active ? 'on' : ''}" aria-selected="${i === active}" data-act="topicadd" data-id="${esc(t.id)}"><b>${esc(t.topic)}</b><span>${added.has(t.id) ? 'Added' : esc(t.deckName)}</span></button>`).join('')
+    : `<button type="button" tabindex="-1" class="none" data-act="topicnote">No topic found. <b>Save “${esc(query)}” as a note</b></button>`;
+}
+function addTopicMiss(box, id) {
+  const t = mc.topics.find((x) => x.id === id); if (!t) return; const date = box.dataset.date; const q = box.querySelector('.ts-q');
+  if (topicMissesOn(date).some((e) => e.topicId === id)) toast(`${t.topic} is already added.`);
+  // note and date are what the older version of the app reads.
+  else store.addError({ note: t.topic, topic: t.topic, topicId: t.id, deck: t.deck, on: date, date, subj: subjectOf(t.deck, t.topic), cat: '', rewatch: false, closed: false });
+  q.value = ''; ui.topicQ = ''; paintTopics(box); paintAdded();
+}
+function paintAdded() { $app.querySelectorAll('.ts').forEach((b) => { b.querySelector('.ts-add').innerHTML = topicsAdded(b.dataset.date); }); }
 
 function missForm(day) {
   const choices = [...new Set(day.subjects || [])];
@@ -425,19 +485,22 @@ function sheetHTML() {
     <div class="tabs2" role="tablist" aria-label="What to log">
       <button role="tab" aria-selected="${tab === 'score'}" class="${tab === 'score' ? 'on' : ''}" data-act="sheettab" data-v="score">Score</button>
       <button role="tab" aria-selected="${tab === 'miss'}" class="${tab === 'miss' ? 'on' : ''}" data-act="sheettab" data-v="miss">Miss${missToday ? ` <small>${missToday}</small>` : ''}</button></div>
-    ${tab === 'miss' ? missForm(day) : logForm(day, { sheet: true, pref: ui.sheet })}
+    ${tab === 'miss' ? topicSearch(day.date) + typedNote(missForm(day)) : logForm(day, { sheet: true, pref: ui.sheet })}
     ${tab === 'miss'
-      ? `<div class="meta">${missToday ? `${missToday} added today · ` : ''}The sheet stays open so you can add the next one. Open misses come back in <b>Review today</b>.</div>`
+      ? `<div class="meta">${missToday ? `${missToday} added today · ` : ''}The sheet stays open so you can add the next one. ${mc.topics.length ? 'Topics come back first in <b>Medcards</b> from the next day; typed notes come back in <b>Review today</b>.' : 'Open misses come back in <b>Review today</b>.'}</div>`
       : sets.length ? `<div class="meta">Logged today: ${sets.map((s) => `${s.c}/${s.q}${s.kind === 'to' ? ' TO' : ''}`).join(' · ')}</div>` : ''}
   </div>`;
 }
 
 function checkinCard(day, log) {
   const e = +log.energy || 0;
-  return `<section class="card ckcard" aria-label="Anki and energy">
-    <div class="ckrow"><label for="anki-${day.date}"><b>Anki cards done</b><span>${day.targets.anki ? `Target ${day.targets.anki} · ` : ''}${esc(day.targets.ankiNote)}</span></label><input id="anki-${day.date}" inputmode="numeric" data-in="anki" data-date="${day.date}" value="${log.anki ?? ''}" placeholder="0"></div>
+  // With today's numbers from Medcards there is nothing to type here.
+  const auto = mc.connected && (day.date !== todayStr() || mc.status(day.date));
+  const ask = mc.available && !mc.connected && day.date === todayStr() ? `<div class="ckrow mcask"><span><b>${mc.expired ? 'Medcards signed you out' : 'Medcards isn’t connected'}</b><span>Connect once: cards count themselves and you tap missed topics</span></span><a class="btn" href="#settings" data-act="mcgo">${mc.expired ? 'Sign in' : 'Connect'}</a></div>` : '';
+  return `<section class="card ckcard" aria-label="${auto ? 'Energy' : 'Cards and energy'}">${auto ? '' : `${ask}
+    <div class="ckrow"><label for="anki-${day.date}"><b>Cards done</b><span>${day.targets.anki ? `Target ${day.targets.anki} · ` : ''}${esc(day.targets.ankiNote)}</span></label><input id="anki-${day.date}" inputmode="numeric" data-in="anki" data-date="${day.date}" value="${log.anki ?? ''}" placeholder="0"></div>
     <details ${+log.backlog ? 'open' : ''}><summary>+ Due backlog left over (only if there is one)</summary>
-      <div class="f" style="margin-top:8px"><label for="bl-${day.date}">Cards still due</label><input id="bl-${day.date}" inputmode="numeric" data-in="backlog" data-date="${day.date}" value="${log.backlog ?? ''}" placeholder="0"></div></details>
+      <div class="f" style="margin-top:8px"><label for="bl-${day.date}">Cards still due</label><input id="bl-${day.date}" inputmode="numeric" data-in="backlog" data-date="${day.date}" value="${log.backlog ?? ''}" placeholder="0"></div></details>`}
     <div class="ckrow"><span><b>Energy</b><span>1 = drained · 5 = sharp</span></span></div>
     <div class="seg" role="group" aria-label="Energy 1 to 5">${[1, 2, 3, 4, 5].map((n) => `<button class="${e === n ? 'on' : ''}" data-act="energy" data-date="${day.date}" data-v="${n}" aria-pressed="${e === n}">${n}</button>`).join('')}</div>
   </section>`;
@@ -484,7 +547,7 @@ function eventsCard() {
 function momentOf(date, time) {
   const [y, m, d] = date.split('-').map(Number);
   const [hh, mm] = (time || '07:00').split(':').map(Number);
-  return new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
+  return Date.UTC(y, m - 1, d, (hh || 0) - 8, mm || 0); // WITA
 }
 // The CBT until it starts, then the OSCE.
 function target() {
@@ -606,7 +669,7 @@ function monthCard(date) {
 function recallCard() {
   const today = todayStr();
   const errs = store.errors();
-  if (!errs.some((e) => !e.closed && e.note)) return '';
+  if (!errs.some((e) => !e.closed && e.note && !S.inMedcards(e))) return '';
   const doneToday = errs.filter((e) => e.rc && e.rc.last === today).length;
   const due = S.recallDue(errs, today);
   const want = Math.max(0, 3 + (ui.recall.extra || 0) - doneToday);
@@ -632,7 +695,7 @@ function recallCard() {
 function heatmapCard() {
   const P = plan(); const today = todayStr();
   const cells = S.heatmap(P, store.allDays(), today, materialize);
-  const k = S.streaks(cells, today);
+  const k = S.streaks(cells, today); const now = streakNow();
   const ws0 = weekStart(P[0].date);
   const weeks = Math.ceil((diffDays(ws0, P[P.length - 1].date) + 1) / 7);
   const byDate = Object.fromEntries(cells.map((c) => [c.date, c]));
@@ -658,14 +721,14 @@ function heatmapCard() {
       <div class="hm-main"><div class="hm-wrap"><div class="hmd"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span>Sun</span></div><div class="hmg">${cols}</div></div>
         <div class="hm-legend"><span>Less</span><i class="hm l0"></i><i class="hm l1"></i><i class="hm l2"></i><i class="hm l3"></i><i class="hm l4"></i><span>More</span><span class="hm-gap"></span><i class="hm lf"></i><span>Ahead</span><i class="hm exam"></i><span>Exam</span></div></div>
       <div class="hm-side">
-        <div class="streak-big"><b>${k.current}</b><span>day streak</span></div>
+        <div class="streak-big"><b>${now.n}</b><span>day streak</span></div>
         <div class="hm-stats">
-          <div><span>Best streak</span><b>${k.best}</b></div>
+          ${now.medcards ? `<div><span>Restores left</span><b>${now.restores}</b></div>` : `<div><span>Best streak</span><b>${k.best}</b></div>`}
           <div><span>Full days</span><b>${full}</b></div>
           <div><span>Hours logged</span><b>${Math.round(hrs)}</b></div>
           <div><span>Avg / study day</span><b>${studied ? fmtH(hrs / studied) : '—'}</b></div>
         </div>
-        <p class="meta" style="margin:0">A day joins the streak when 80% or more of its steps are done. Today doesn't break it until it's over.</p>
+        <p class="meta" style="margin:0">${now.medcards ? `The streak comes from Medcards.${now.toGo ? ` ${now.toGo} more card${now.toGo > 1 ? 's' : ''} and today counts.` : ''} The colours show how much of each day’s plan was done.` : 'A day joins the streak when 80% or more of its steps are done. Today doesn’t break it until it’s over.'}</p>
       </div>
     </div>
   </section>`;
@@ -750,7 +813,7 @@ function changeDayCard(day, live) {
   const toNote = day.type === 'to' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="to"><span><b>Just a TO today</b><em>TO + review${day.partTime ? ' · long day, about 5–6 h' : ''} · ${moves}${prevTO ? ' · ⚠ 3 TOs in a row' : ''}</em></span><i>Do it</i></button>`;
   const qSel = `<select class="minisel" data-in="modesubj" aria-label="Subject for questions only">${SUBJECTS.map((x) => `<option value="${x.id}" ${(ui.modeSubj || (day.subjects || [])[0]) === x.id ? 'selected' : ''}>${esc(x.short)}</option>`).join('')}</select>`;
   const qOpt = day.type === 'qonly' ? '' : `<div class="choice as-div"><span><b>Questions only</b><em>No lecture · ${moves}</em></span>${qSel}<button class="mini-go" data-act="mode" data-date="${day.date}" data-v="questions">Do it</button></div>`;
-  const light = day.type === 'light' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="light"><span><b>Light day</b><em>Anki, daily recall, 20–30 Q · ${moves}</em></span><i>Do it</i></button>`;
+  const light = day.type === 'light' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="light"><span><b>Light day</b><em>Medcards, daily recall, 20–30 Q · ${moves}</em></span><i>Do it</i></button>`;
   return `<section class="card change wide" aria-label="Change this day">${head}
     <div class="chg"><div class="swapbox"><h3 class="sub">Swap subject</h3>${swapHTML}</div>
     <div class="swapbox"><h3 class="sub">Change the day</h3><div class="choices">${toNote}${qOpt}${light}</div></div></div>
@@ -823,7 +886,7 @@ function viewStats() {
     return `<tr><td>${esc(SUBJECT[s.id].name)}<div class="sbar"><i style="width:${a ?? 0}%;background:${color}"></i></div></td><td>${tierSelect(s.id)}</td><td class="num hide-sm">${s.q}</td><td class="num hide-sm">${s.acc === null ? '—' : Math.round(s.acc) + '%'}</td><td class="num"><b>${s.rolling === null ? '—' : Math.round(s.rolling) + '%'}</b></td></tr>`;
   }).join('');
   const cats = CATEGORIES.map((c) => [c, errs.filter((e) => e.cat === c).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
-  const catHtml = cats.length ? `<div class="list">${cats.map(([c, n]) => `<div class="li" style="padding-right:14px"><span class="grow">${esc(c)}</span><b>${n}</b></div>`).join('')}</div>` : '<div class="empty">Error categories show up once you log misses.</div>';
+  const catHtml = cats.length ? `<div class="list">${cats.map(([c, n]) => `<div class="li" style="padding-right:14px"><span class="grow">${esc(c)}</span><b>${n}</b></div>`).join('')}</div>` : '<div class="empty">Reasons show up here when you type a note and pick why you missed it.</div>';
 
   return `<section class="hero"><div><div class="eyebrow">Stats · week of ${label(wk.ws)}</div><h1 class="h1">How it's going</h1></div></section>
     <div class="col">${kpis}
@@ -832,7 +895,7 @@ function viewStats() {
     <div class="grid even"><section class="card"><div class="card-h"><span class="ttl">Lecture progress</span><span class="meta">${lp.done} of ${lp.total} parts</span></div>${lec}</section>${recapCard(ref)}</div>
     <section class="card"><div class="card-h"><span class="ttl">Subjects · weakest first</span><span class="meta">Rolling = last 4 sets</span></div>
       <div class="tablewrap"><table><thead><tr><th>Subject</th><th>Tier</th><th class="num hide-sm">Q</th><th class="num hide-sm">All</th><th class="num">Rolling</th></tr></thead><tbody>${rows}</tbody></table></div></section>
-    <section class="card"><div class="card-h"><span class="ttl">Error categories</span><span class="meta">${errs.length} logged</span></div>${catHtml}</section></div>`;
+    <section class="card"><div class="card-h"><span class="ttl">Error categories</span><span class="meta">${errs.filter((e) => e.cat).length} with a reason</span></div>${catHtml}</section></div>`;
 }
 
 function lineChart(pts) {
@@ -866,13 +929,13 @@ function viewErrors() {
   if (d.subj === undefined) { const t = dayOf(todayStr()); d.subj = (t && t.subjects && t.subjects[0]) || ''; }
   const list = all.filter((e) => (!f.open || !e.closed) && (!f.rewatch || e.rewatch) && (!f.subj || e.subj === f.subj));
   const open = all.filter((e) => !e.closed).length, rw = all.filter((e) => e.rewatch && !e.closed).length;
-  const form = `<section class="card" aria-label="Log a miss"><span class="ttl">Log a miss</span>
+  const form = `<section class="card misscard" aria-label="Log a miss"><span class="ttl">Log a miss</span>${topicSearch(todayStr())}${typedNote(`<div class="typedform">
     <div class="f"><label for="err-note">What to review (one line)</label><input id="err-note" data-in="errNote" value="${esc(d.note || '')}" placeholder="e.g. Kriteria endocarditis (Duke)"></div>
     <div class="row"><div class="f"><label for="err-subj">Subject</label><select id="err-subj" data-in="errSubj"><option value="">—</option>${SUBJECTS.map((s) => `<option value="${s.id}" ${d.subj === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
     <div class="f"><label for="err-cat">Category</label><select id="err-cat" data-in="errCat">${CATEGORIES.map((c) => `<option ${d.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
     <button class="flag ${d.rewatch ? 'on' : ''}" style="align-self:flex-start;min-height:36px" data-act="errdraftrw" aria-pressed="${!!d.rewatch}">${d.rewatch ? '✓ ' : ''}Rewatch this concept</button>
     <p class="meta" style="margin:0">Keep it short, like a note to yourself. Open items show up in <b>Review today</b> on the Today screen. Flagged items also show on that subject’s next review day.</p>
-    <button class="btn p wide" data-act="adderr">Add to error log</button></section>`;
+    <button class="btn p wide" data-act="adderr">Add to error log</button></div>`)}</section>`;
   const filters = `<div class="row" style="align-items:center"><div class="pills">
       <button class="pill ${f.open ? 'on' : ''}" data-act="errf" data-k="open" data-v="1">Open</button><button class="pill ${!f.open ? 'on' : ''}" data-act="errf" data-k="open" data-v="0">All</button>
       <button class="pill ${f.rewatch ? 'on' : ''}" data-act="errf" data-k="rewatch" data-v="${f.rewatch ? '0' : '1'}">Rewatch · ${rw}</button>
@@ -886,10 +949,10 @@ function viewErrors() {
   const items = list.length ? list.map((e) => ui.editErr === e.id ? editRow(e) : `<div class="err ${e.closed ? 'closed' : ''}">
       <button class="box" data-act="errtoggle" data-id="${e.id}" aria-pressed="${!!e.closed}" aria-label="${e.closed ? 'Reopen' : 'Mark understood'}"><i>${e.closed ? I.check() : ''}</i></button>
       <div class="body"><div class="txt">${esc(e.note || '(no note)')}</div>
-      <div class="m">${e.subj ? tierChip(e.subj).replace(TIERS[tierOf(e.subj, settings().tiers)], esc(short(e.subj))) : ''}<span class="chip">${esc(e.cat || '')}</span><span>${e.date ? label(e.date) : ''}</span>
+      <div class="m">${e.subj ? tierChip(e.subj).replace(TIERS[tierOf(e.subj, settings().tiers)], esc(short(e.subj))) : ''}${e.cat ? `<span class="chip">${esc(e.cat)}</span>` : ''}${e.topicId ? '<span class="chip">Medcards</span>' : ''}<span>${e.date ? label(e.date) : ''}</span>
       <button class="flag ${e.rewatch ? 'on' : ''}" data-act="errrw" data-id="${e.id}" aria-pressed="${!!e.rewatch}">${e.rewatch ? 'Rewatch' : '+ Rewatch'}</button></div></div>
       <div class="err-act"><button class="x" data-act="erredit" data-id="${e.id}" aria-label="Edit">${I.pen}</button><button class="x" data-act="errdel" data-id="${e.id}" aria-label="Delete">${I.x}</button></div></div>`).join('')
-    : `<div class="empty">${all.length ? 'Nothing matches this filter.' : 'No misses logged yet. Add one line per miss: the rule that would have got it right.'}</div>`;
+    : `<div class="empty">${all.length ? 'Nothing matches this filter.' : 'No misses logged yet. Search the topic, or type one line: the rule that would have got it right.'}</div>`;
   return `<section class="hero"><div><div class="eyebrow">Error log</div><h1 class="h1">${open} open</h1><div class="chips"><span class="chip">${all.length - open} understood</span><span class="chip" style="background:var(--plum-bg);color:var(--plum)">${rw} to rewatch</span></div></div></section>
     <div class="grid errors-page"><div class="col"><section class="card" style="gap:10px">${filters}<div>${items}</div></section></div><aside class="col">${form}</aside></div>`;
 }
@@ -980,14 +1043,15 @@ function viewSettings() {
       <section class="card"><span class="ttl">Targets</span>
         ${row('toQuestions', 'TO questions', '', 'number', st.toQuestions, 'inputmode="numeric" min="1"')}
         ${row('toMinutes', 'TO minutes', '', 'number', st.toMinutes, 'inputmode="numeric" min="1"')}
-        ${row('ankiTarget', 'Anki per day', 'Full study days', 'number', st.ankiTarget, 'inputmode="numeric" min="0"')}
+        ${row('ankiTarget', 'Cards per day', mc.connected ? 'Only used when Medcards can’t be reached' : 'Full study days', 'number', st.ankiTarget, 'inputmode="numeric" min="0"')}
         <p class="meta" style="margin:0">${P.length} days · ${c.lecture || 0} lecture · ${c.practice || 0} practice · ${c.review || 0} review · ${c.to || 0} TO · ${c.drill || 0} drill · ${c.light || 0} light${c.osce ? ` · ${c.osce} OSCE prep` : ''}</p>
         ${Object.keys(st.overrides || {}).length ? '<button class="btn" data-act="clearov" style="align-self:flex-start">Undo all day changes</button>' : ''}
       </section>
-      <section class="card"><span class="ttl">Account and sync</span>${acct}</section>
+      ${medcardsCard()}
     </div>
     <div class="col">
       <section class="card"><div class="card-h"><span class="ttl">Subject tiers</span><span class="meta">You can also change these on Today and Stats</span></div>${gapNote()}${groups}</section>
+      <section class="card"><span class="ttl">Account and sync</span>${acct}</section>
       <section class="card"><span class="ttl">Backup</span>
         <div class="srow"><div class="sl"><span class="lbl">Your data as a file</span><span>Download or restore everything</span></div>
           <div class="btns"><button class="btn" data-act="export">Export</button><label class="btn" for="importfile">Import</label><input id="importfile" type="file" accept="application/json,.json" class="hidden" data-in="import"></div></div>
@@ -998,6 +1062,20 @@ function viewSettings() {
       </section>
     </div>
   </div>`;
+}
+
+function medcardsCard() {
+  if (!mc.available) return '';
+  const s = mc.status(todayStr());
+  const body = mc.connected
+    ? `<div class="srow"><div class="sl"><span class="lbl">Connected</span><span>${esc(mc.email)}</span><span>${s ? `Today: ${s.done} of ${s.goal} cards` : 'Medcards can’t be reached right now. Everything works by hand until it can.'}${mc.waiting ? ` · ${mc.waiting} missed topic${mc.waiting > 1 ? 's' : ''} waiting to be sent` : ''}</span></div></div>
+       <div class="srow btns"><a class="btn" href="${esc(mc.url)}" target="_blank" rel="noopener">Open Medcards</a><button class="btn" data-act="mcrefresh">Check now</button><button class="btn" data-act="mcoff">Disconnect</button></div>`
+    : `<p class="meta" style="margin:0">${mc.expired ? 'Medcards signed you out. Sign in again to carry on.' : 'Sign in once with your Medcards account. The card step then ticks itself, and topics you miss come back first in Medcards.'}</p>
+      ${ui.mcMsg ? `<div class="banner warn" style="margin:0" role="alert">${esc(ui.mcMsg)}</div>` : ''}
+      <form id="mc-form" class="mcform"><div class="f"><label for="mc-email">Medcards email</label><input id="mc-email" name="email" type="email" autocomplete="username" value="${esc(ui.mcEmail ?? mc.email)}" required></div>
+      <div class="f"><label for="mc-pass">Password</label><input id="mc-pass" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn p" type="submit" ${ui.mcBusy ? 'disabled' : ''}>${ui.mcBusy ? 'Connecting…' : 'Connect'}</button></form>`;
+  return `<section class="card" id="mc-card"><span class="ttl">Medcards</span>${body}</section>`;
 }
 
 // ---------- sign in ----------
@@ -1018,7 +1096,7 @@ function viewSignIn(msg = '') {
     ev.preventDefault();
     ui.email = document.getElementById('si-email').value.trim();
     const btn = document.getElementById('si-go'); btn.disabled = true; btn.textContent = 'Signing in…';
-    try { await store.signInPassword(ui.email, document.getElementById('si-pass').value); location.hash = '#today'; render(); }
+    try { await store.signInPassword(ui.email, document.getElementById('si-pass').value); location.hash = '#today'; render(); refreshMedcards(); }
     catch (e) { viewSignIn(esc(/invalid/i.test(e.message || '') ? 'Wrong email or password.' : (e.message || 'Could not sign in. Check your connection.'))); }
   };
   document.getElementById('si-local').onclick = () => { store.useLocalOnly(); render(); };
@@ -1101,6 +1179,16 @@ $app.addEventListener('click', async (ev) => {
       const modes = { ...(st.modes || {}) }; const d = dayOf(date); delete modes[date];
       clearSnaps([date, d && d.displacedTo].filter(Boolean)); store.updateSettings({ modes }); toast('Back to the original plan.'); break;
     }
+    case 'topicadd': addTopicMiss(el.closest('.ts'), el.dataset.id); break;
+    case 'topicnote': {
+      const q = el.closest('.ts').querySelector('.ts-q'); const note = q.value.trim(); const on = el.closest('.ts').dataset.date;
+      store.addError({ note, subj: '', cat: CATEGORIES[0], rewatch: false, date: on, closed: false });
+      q.value = ''; ui.topicQ = ''; paintTopics(el.closest('.ts')); toast('Saved as a note.'); break;
+    }
+    case 'topicundo': store.deleteError(el.dataset.id); paintAdded(); break;
+    case 'mcgo': ev.preventDefault(); location.hash = '#settings'; setTimeout(() => { const card = document.getElementById('mc-card'); if (card) card.scrollIntoView({ block: 'center' }); const i = document.getElementById(mc.email ? 'mc-pass' : 'mc-email'); if (i) i.focus({ preventScroll: true }); }, 60); break;
+    case 'mcoff': await mc.disconnect(); toast('Medcards disconnected on this device.'); break;
+    case 'mcrefresh': await refreshMedcards(); toast(mc.problem ? 'Medcards can’t be reached right now.' : 'Up to date.'); break;
     case 'theme': setTheme(effectiveTheme() === 'dark' ? 'light' : 'dark'); break;
     case 'timer': {
       if (ui.timer && ui.timer.key === el.dataset.key) ui.timer = null;
@@ -1155,7 +1243,13 @@ $app.addEventListener('input', (ev) => {
   const el = ev.target; const k = el.dataset.in; if (!k) return;
   if (k && k.startsWith('ee-')) { (ui.editVals || (ui.editVals = {}))[k.slice(3)] = el.value; return; }
   if (k === 'errNote') ui.errDraft.note = el.value;
+  if (k === 'topicq') { ui.topicQ = el.value; paintTopics(el.closest('.ts')); }
 });
+// Keep the search box focused while a topic or Undo is tapped: the next one can be typed straight away.
+$app.addEventListener('mousedown', (ev) => { if (ev.target.closest('.ts-res, .ts-add .undo')) ev.preventDefault(); });
+$app.addEventListener('focusin', (ev) => { if (ev.target.matches('.ts-q')) paintTopics(ev.target.closest('.ts')); });
+$app.addEventListener('focusout', (ev) => { if (ev.target.matches('.ts-q')) setTimeout(() => { if (ev.target.isConnected) paintTopics(ev.target.closest('.ts')); }, 0); });
+$app.addEventListener('toggle', (ev) => { if (ev.target.matches('.typed')) ui.typedOpen = ev.target.open; }, true);
 $app.addEventListener('change', async (ev) => {
   const el = ev.target;
   const form = el.closest && el.closest('form.logform');
@@ -1195,14 +1289,29 @@ $app.addEventListener('change', async (ev) => {
   }
 });
 $app.addEventListener('keydown', (ev) => {
-  const el = ev.target; if (ev.key !== 'Enter' || !el.dataset) return;
+  const el = ev.target; if (!el.dataset) return;
   const k = el.dataset.in;
+  if (k === 'topicq') {
+    const box = el.closest('.ts'); const opts = [...box.querySelectorAll('.ts-res button')]; const at = opts.findIndex((o) => o.classList.contains('on'));
+    if (ev.key === 'Enter') { ev.preventDefault(); if (at >= 0) addTopicMiss(box, opts[at].dataset.id); }
+    else if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && at >= 0) { ev.preventDefault(); paintTopics(box, (at + (ev.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length); }
+    else if (ev.key === 'Escape' && el.value) { ev.preventDefault(); ev.stopPropagation(); el.value = ''; ui.topicQ = ''; paintTopics(box); }
+    return;
+  }
+  if (ev.key !== 'Enter') return;
   if (k === 'errNote') { ev.preventDefault(); el.blur(); const b = $app.querySelector('[data-act="adderr"]'); if (b) b.click(); }
   else if (k === 'anki' || k === 'backlog') { ev.preventDefault(); el.blur(); }
 });
 
 $app.addEventListener('submit', (ev) => {
   const f = ev.target;
+  if (f.id === 'mc-form') {
+    ev.preventDefault(); const email = f.elements.email.value.trim(), password = f.elements.password.value;
+    if (document.activeElement) document.activeElement.blur();
+    Object.assign(ui, { mcEmail: email, mcMsg: '', mcBusy: true }); render();
+    mc.signIn(email, password).then(() => toast('Medcards connected.'), (e) => { ui.mcMsg = /invalid/i.test(e.message || '') ? 'Wrong email or password.' : 'Could not sign in. Check your connection.'; }).finally(() => { ui.mcBusy = false; render(); });
+    return;
+  }
   if (f.matches && f.matches('form.missform')) {
     ev.preventDefault();
     const fd = new FormData(f);
@@ -1251,7 +1360,7 @@ $app.addEventListener('submit', (ev) => {
   writeDay(date, { sets, done });
   toast(`Saved ${c}/${q} · ${S.pct(c, q)}%${isTO ? ' TO' : ''}`);
 });
-function focusSheet() { setTimeout(() => { const i = document.querySelector('.sheet input[name="c"], .sheet input[name="note"]'); if (i && window.innerWidth >= 900) i.focus(); }, 60); }
+function focusSheet() { setTimeout(() => { const i = document.querySelector('.sheet input[name="c"], .sheet .ts-q, .sheet input[name="note"]'); if (i && window.innerWidth >= 900) i.focus(); }, 60); }
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ui.sheet) { ui.sheet = null; render(); } });
 
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); ui.sheet = null; render(); });
@@ -1277,12 +1386,15 @@ function migrate() {
   setTimeout(() => toast(`Plan updated to the final timeline: CBT Sun 14 Feb, 07:00.${dropped ? ` ${dropped} day change${dropped > 1 ? 's' : ''} no longer fit and ${dropped > 1 ? 'were' : 'was'} reset.` : ''}`), 400);
 }
 let migrating = false;
-store.subscribe(() => { migrate(); render(); });
+store.subscribe(() => { migrate(); render(); mc.queue(); });
 
 (async () => {
   const { needsSignIn } = await store.init();
   migrate();
   if (needsSignIn) viewSignIn(); else render();
-  setInterval(() => { if (route().view === 'today' && !ui.timer) render(); }, 5 * 60 * 1000);
+  setInterval(() => { if (route().view === 'today' && !ui.timer) render(); if (document.visibilityState === 'visible') refreshMedcards(); }, 5 * 60 * 1000);
+  refreshMedcards();
+  window.addEventListener('online', refreshMedcards);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMedcards(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();

@@ -7,4 +7,8 @@
 window.UKMPPD_CONFIG = {
   supabaseUrl: 'https://prstijgzsxzpoebijjtp.supabase.co',
   supabaseAnonKey: 'sb_publishable_EYYjtCwG195F6o9gxxBZ_Q_nHqIpYvi',
+  // Medcards (Elsa's flashcards): its own address, database and public key.
+  medcardsUrl: 'https://medcards-psi.vercel.app',
+  medcardsSupabaseUrl: 'https://gfngsmotvipvppoxjrnx.supabase.co',
+  medcardsAnonKey: 'sb_publishable_oLIAF_vp-bfetQpwAz3vnA_pUxV6-Zd',
 };

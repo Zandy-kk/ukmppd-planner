@@ -138,7 +138,7 @@ export function weeklySeries(plan, logs, today) {
 
 // ---------- suggestions ----------
 // ownDay(id): the date of the review or drill day a subject would get as Priority, or null when none is free.
-export function suggestions(plan, logs, settings, today, materialize, { ownDay = () => null, gaps = [] } = {}) {
+export function suggestions(plan, logs, settings, today, materialize, { ownDay = () => null, gaps = [], errors = [] } = {}) {
   const out = [];
   const dismissed = settings.dismissed || {};
   const tiers = settings.tiers || {};
@@ -159,6 +159,17 @@ export function suggestions(plan, logs, settings, today, materialize, { ownDay =
     const effect = to === 'P' ? (own ? `It gets a review or drill day on <b>${label(own)}</b>.` : 'No review or drill day is free for it before the CBT, so give it a questions day yourself.') : to === 'M' ? 'Its drill slots go to weaker subjects; TOs keep it fresh.' : 'It keeps drills but frees a Priority slot.';
     out.push({ key, tone: to === 'M' ? 'good' : 'warn', text: `${SUBJECT[s.id].name} ${why}. Move it from ${TIERS[s.tier]} to <b>${TIERS[to]}</b>? ${effect}`, accept: { kind: 'tier', subj: s.id, tier: to } });
   });
+
+  // 1a. Subjects that are missed much more often than the rest (last 14 days), at most two at a time.
+  const miss = {}; let nMiss = 0;
+  errors.forEach((e) => { if (e.subj && SUBJECT[e.subj] && e.date <= today && diffDays(e.date, today) < 14) { miss[e.subj] = (miss[e.subj] || 0) + 1; nMiss++; } });
+  const perSubj = nMiss / Math.max(3, Object.keys(miss).length);
+  Object.entries(miss).filter(([id, n]) => n >= 5 && nMiss >= 10 && n >= 1.5 * perSubj && tierOf(id, tiers) !== 'P' && !out.some((s) => s.accept.subj === id))
+    .sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([id, n]) => {
+      const key = `miss:${id}:${wk}`; if (dismissed[key]) return;
+      const own = ownDay(id);
+      out.push({ key, tone: 'warn', text: `You missed <b>${n}</b> ${SUBJECT[id].name} topics in the last 2 weeks. Move it from ${TIERS[tierOf(id, tiers)]} to <b>${TIERS.P}</b>? ${own ? `It gets a review or drill day on <b>${label(own)}</b>.` : 'No review or drill day is free for it before the CBT, so give it a questions day yourself.'}`, accept: { kind: 'tier', subj: id, tier: 'P' } });
+    });
 
   // 1b. Priority subjects the plan has no day for: say so instead of promising it.
   if (gaps.length && today < exam) {
@@ -185,11 +196,11 @@ export function suggestions(plan, logs, settings, today, materialize, { ownDay =
     }
   }
 
-  // 4. Anki backlog.
+  // 4. Card backlog.
   const latest = Object.keys(logs).filter((d) => d <= today && logs[d] && +logs[d].backlog > 0).sort().pop();
   if (latest && diffDays(latest, today) <= 2) {
     const key = `anki:${latest}`;
-    if (!dismissed[key]) out.push({ key, tone: 'info', text: `Anki backlog is <b>${logs[latest].backlog}</b>. Set new cards to 0 and clear due reviews first until it's gone.`, accept: { kind: 'ack' } });
+    if (!dismissed[key]) out.push({ key, tone: 'info', text: `<b>${logs[latest].backlog}</b> cards are still due in Medcards. Clear those first, before new cards.`, accept: { kind: 'ack' } });
   }
   return out;
 }
@@ -202,8 +213,10 @@ export function recallCue(note) {
   const w = String(note || '').split(/\s+/);
   return { cue: w.slice(0, Math.min(4, Math.ceil(w.length / 3))).join(' ') + ' …', answer: note };
 }
+// A missed topic without a note of its own comes back as cards in Medcards, so it is not asked here as well.
+export const inMedcards = (e) => !!e.topicId && (!e.note || e.note === e.topic);
 export function recallDue(errors, today) {
-  return errors.filter((e) => !e.closed && e.note && (!e.rc || !e.rc.next || e.rc.next <= today))
+  return errors.filter((e) => !e.closed && e.note && !inMedcards(e) && (!e.rc || !e.rc.next || e.rc.next <= today))
     .sort((a, b) => ((a.rc && a.rc.next) || '').localeCompare((b.rc && b.rc.next) || '') || (a.date || '').localeCompare(b.date || ''));
 }
 export function recallNext(rc, ok, today) {

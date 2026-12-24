@@ -1,6 +1,6 @@
 # UKNPDPD Planner Baby
 
-A personal study planner for the UKNPDPD (formerly UKMPPD) CBT, running from 1 Dec 2026 to the exam (default 28 Feb 2027).
+A personal study planner for the UKNPDPD (formerly UKMPPD) CBT, running from 1 Dec 2026 to the exam (14 Feb 2027).
 It's a plain HTML/CSS/JS app with no build step, hosted on GitHub Pages. Your logs are stored in Supabase so your phone and laptop stay in sync, and it keeps working offline.
 
 ## What the plan does
@@ -72,16 +72,24 @@ In **Authentication → URL Configuration**, set **Site URL** to your GitHub Pag
 
 ## Daily use (under 1 minute of logging)
 - **Steps:** tick each step when it's done. Saving a practice set or TO score ticks its step for you.
-- **Practice / TO:** tap **+ Log** → **Score** (bottom right, on every screen) or use the log card on Today. Choose Practice set or TO score, enter questions and correct, then **Save**. You can log TOs before 1 Dec too.
+- **Practice / TO:** use **Log a score** on Today (**Log result** on a step opens it with the subject filled in), or tap **+ Log** → **Score** on any other screen or on the phone. Choose Practice set or TO score, enter questions and correct, then **Save**. You can log TOs before 1 Dec too.
 - **Tiers:** tap a tier chip (on Today, Stats or Settings) to switch Priority / Strengthen / Maintain.
 - **Theme:** the moon/sun button switches dark and light mode; Settings → Appearance has Auto. There's an optional timer on practice and TO steps.
-- **Anki:** enter cards done. Only fill in backlog if there is one.
+- **Medcards:** connect it once (see below) and there is nothing to enter: the step shows cards done and due, and ticks itself when Medcards says today is finished. Not connected: tick the step yourself and enter cards done.
 - **Energy:** tap 1 to 5.
-- **Log a miss while doing questions:** tap **+ Log** → **Miss**, type one line, tap **Add to error log**. The sheet stays open for the next one.
+- **Quick miss:** type 2–3 letters of the topic, tap it, done. Go straight on with the next one; **Undo** is next to each. Those cards come back first in Medcards from the next day. **Type a note instead** is there for anything that isn't in the list, and is all you see when Medcards isn't connected.
 - **Error log:** one short line per miss, e.g. "Kriteria endocarditis". Tap the pencil to edit an entry.
 - **Print / PDF:** Errors → **Print / PDF**. Choose Open, Rewatch or All, group by subject or by reason, then **Print / Save PDF**. On iPhone/iPad, tap Print, then Save to Files or Share. Tap **Rewatch** on concepts you still don't get; they appear on that subject's next review day.
-- **Review today:** up to 3 open error-log items a day. Tap **Solid** (comes back in 3, 7, 14, then 30 days) or **Again** (tomorrow).
+- **Review today:** up to 3 open typed notes a day (missed topics come back as cards in Medcards instead). Tap **Solid** (comes back in 3, 7, 14, then 30 days) or **Again** (tomorrow).
 - **Sundays:** read the weekly recap and pick next week's repair targets.
+
+## Medcards
+**Settings → Medcards:** sign in once per device with the Medcards account. It is separate from the planner's own sign-in, and **Disconnect** only signs out this device.
+
+- Medcards decides the goal, when a day is finished and the streak (10 cards a day, 2 restores a week). The planner only shows them.
+- A day runs from 04:00 to 04:00 WITA in both apps. Older logs keep the date they were saved under.
+- Offline, or if Medcards can't be reached: tick by hand. Topics can still be searched, and misses wait on the device and are sent later.
+- Missed topics are saved in the planner's own error log (`error_items`, with `topicId`, `deck` and `on`), so no database change is needed.
 
 ## Changing a day (Not feeling today's plan?)
 - **Swap subject:** pick one of 3 suggestions from the coming week, or **study any subject today**: if that subject has a matching day later in the plan they swap (a warning shows if today's subject moves more than a week); if not, today becomes a questions day for it. The app suggests the best options (weakest, Priority, soonest). The subject you moved is then **locked** on its new day so it can't slip again. Lecture parts always stay in order. Swapping turns off once you've ticked a step on that day (so ticks never land on the wrong subject).
@@ -96,14 +104,15 @@ The app checks your numbers and suggests changes. Nothing changes until you tap 
 | Rule | Suggestion |
 |---|---|
 | Subject below 70% over its last sets | Move it to Priority (more review and drill slots) |
+| Subject missed much more often than the others in the last 2 weeks | Move it to Priority |
 | Subject 85%+ on two separate days | Move it to Maintain |
 | Energy 2 or lower for 3 days | Cut question targets by about 40% for 48 hours |
 | Last week's blocks below 80% | Lower this week's targets by about 13% |
-| Anki backlog | New cards to 0 until it clears |
+| Cards still due (only when entered by hand) | Clear them before new cards |
 
 ## Changing the plan
 - **Calendar → tap a Phase 2 day** to switch it between a TO day, drill day or light day, or to change the drill subjects.
-- **Settings:** exam date, when material study ends, Ramadan dates, TO length, and Anki target.
+- **Settings:** exam date, when material study ends, Ramadan dates, TO length, and cards per day.
 - **Settings → Undo all accepted changes** returns to the default plan.
 
 ## Backups
@@ -116,12 +125,14 @@ After changing files, bump `VERSION` in `sw.js` (for example to `ukmppd-v2`) so 
 ```
 index.html            app shell
 css/styles.css        design (style A, light + dark)
-js/config.js          your Supabase URL + anon key
+js/config.js          your Supabase URL + anon key, and the public Medcards address + key
 js/schedule.js        rules that generate the day-by-day plan
 js/stats.js           accuracy, weekly stats, suggestion rules
 js/store.js           local cache + Supabase sync
+js/medcards.js        link to Medcards: status, topics, missed topics
 js/app.js             screens
 supabase/schema.sql   tables + Row Level Security
+tests/                node --test tests/*.test.mjs · node tests/serve.mjs starts a local copy with a stand-in for Medcards
 sw.js, manifest.webmanifest, icons/   installable / offline
 ```
 

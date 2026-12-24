@@ -22,6 +22,8 @@ export const SUBJECTS = [
   { id: 'PSY', name: 'Psychiatry', short: 'Psych', code: 'Psych', parts: [4], tier: 'M' },
   { id: 'PH', name: 'Public Health & Statistics', short: 'Public Health', code: 'PH', parts: [4], tier: 'M' },
 ];
+// A study day runs from 04:00 to 04:00 WITA (UTC+8), the same as in Medcards. Logs keep the date they were saved under.
+export const studyDay = (ms) => new Date(ms + 4 * 3600000).toISOString().slice(0, 10);
 export const SUBJECT = Object.fromEntries(SUBJECTS.map((s) => [s.id, s]));
 export const TIERS = { P: 'Priority', S: 'Strengthen', M: 'Maintain' };
 export const tierOf = (id, tiers = {}) => tiers[id] || (SUBJECT[id] && SUBJECT[id].tier) || 'S';
@@ -193,13 +195,13 @@ function stepsFor(day, st) {
         L.hours + 0.8 > 5
           ? S_(`q:${L.id}`, `Quick questions · ${s.short}`, 'Long lecture today · 15–30 Q only if you still have energy, otherwise Saturday covers it', 0.5, 'practice', { optional: true, noCarry: true, subj: L.id })
           : S_(`q:${L.id}`, `Quick questions · ${s.short}`, '15–30 Q right after the lecture, while it’s fresh', 0.5, 'practice', { noCarry: true, subj: L.id }),
-        S_('anki', 'Anki · due cards', 'Keep the queue at zero; new cards on full days', 0.3, 'anki'),
+        S_('anki', 'Medcards · due cards', 'Keep the queue at zero; new cards on full days', 0.3, 'anki'),
       ];
       return [
         S_('lec', lt, 'Medsense · note one fact per topic that separates it from look-alikes', L.hours, 'lecture', { lecture: L.key }),
         S_(`q:${L.id}`, `Practice questions · ${s.short}`, '60–80 Q, about 1 min each', 1.5, 'practice', { subj: L.id }),
         S_('rev', 'Review + error log', 'Every wrong or guessed answer → one-line rule · flag “rewatch” if you still don’t get it', 1, 'review'),
-        S_('anki', 'Anki', `${st.ankiTarget} cards · due first, then new from ${s.short}`, 0.75, 'anki'),
+        S_('anki', 'Medcards', `${st.ankiTarget} cards · due first, then new from ${s.short}`, 0.75, 'anki'),
       ];
     }
     case 'practice': {
@@ -208,12 +210,12 @@ function stepsFor(day, st) {
         S_('carry', 'Clear anything carried over', 'Unfinished parts or sets from this week first', 1, 'other', { optional: true }),
         S_('mixq', 'Mixed questions · this week’s subjects', `${Math.max(2, day.subjects.length) * 25}–${Math.max(2, day.subjects.length) * 30} Q, shuffled`, Math.max(2, day.subjects.length) * 0.6, 'practice'),
         S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', 1.25, 'review'),
-        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+        S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
       return [
         ...day.subjects.map((id) => S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, per, day.partTime ? 0.6 : 1, 'practice', { subj: id })),
         S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', day.partTime ? 0.75 : 1.5, 'review'),
-        S_('anki', 'Anki', day.partTime ? 'Due cards' : `${st.ankiTarget} cards · due first`, day.partTime ? 0.3 : 0.75, 'anki'),
+        S_('anki', 'Medcards', day.partTime ? 'Due cards' : `${st.ankiTarget} cards · due first`, day.partTime ? 0.3 : 0.75, 'anki'),
       ];
     }
     case 'review':
@@ -223,20 +225,20 @@ function stepsFor(day, st) {
           S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, '50–60 Q', 1, 'practice', { subj: id }),
         ]),
         S_('rev', 'Review + error log', 'Close the rewatch items you now understand', 1, 'review'),
-        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+        S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
     case 'to': {
       const toH = st.toMinutes / 60;
       if (day.official) return [
         S_('to', 'Try Out CBT · official', 'Exam conditions: on time, phone away, no pausing', toH, 'to'),
         S_('torev', 'First pass: flag misses + guesses', 'Deep review is tomorrow · just note the themes', 1.25, 'review'),
-        S_('anki', 'Anki · due cards', 'Then rest', 0.5, 'anki'),
+        S_('anki', 'Medcards · due cards', 'Then rest', 0.5, 'anki'),
       ];
       return [
         S_('to', `Full TO · ${st.toQuestions} Q`, `Start ${st.examTime || '07:00'} like the real CBT · ${st.toMinutes} min, no going back`, toH, 'to'),
         S_('torev', 'Review misses + guesses', 'Same day · pick your top 3 repair themes', ram ? 1.75 : 2.5, 'review'),
         S_('rev', 'Error log', 'One-line rule per miss · flag “rewatch” items', ram ? 0.5 : 0.75, 'review'),
-        S_('anki', 'Anki · due cards', 'No new cards on TO days', 0.5, 'anki'),
+        S_('anki', 'Medcards · due cards', 'No new cards on TO days', 0.5, 'anki'),
       ];
     }
     case 'drill':
@@ -245,35 +247,35 @@ function stepsFor(day, st) {
         S_('tiers', 'Re-sort your tiers', 'Stats → move subjects to Priority / Strengthen / Maintain from the result', 0.25, 'other'),
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, '50–60 Q', 1.25, 'practice', { subj: day.subjects[0] }),
         S_('rev', 'Review + error log', '', 1, 'review'),
-        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+        S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
       if (day.osceWed !== undefined) { const [t, dt] = OSCE_WED[day.osceWed]; return [
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, ram ? '40 Q' : '50 Q', 1, 'practice', { subj: day.subjects[0] }),
         S_(`q:${day.subjects[1]}`, `Practice questions · ${SUBJECT[day.subjects[1]].short}`, ram ? '40 Q' : '50 Q', 1, 'practice', { subj: day.subjects[1] }),
         S_('rev', 'Review + error log', '5–10 min lookups only', 1.25, 'review'),
         S_('osce', `OSCE practice · ${t}`, `${dt} · with your partner, use a checklist`, 2, 'other'),
-        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+        S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ]; }
       return [
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, ram ? '40–50 Q' : '60 Q', ram ? 0.9 : 1.25, 'practice', { subj: day.subjects[0] }),
         S_(`q:${day.subjects[1]}`, `Practice questions · ${SUBJECT[day.subjects[1]].short}`, ram ? '40–50 Q' : '60 Q', ram ? 0.9 : 1.25, 'practice', { subj: day.subjects[1] }),
         S_('rev', 'Review + error log', '5–10 min lookups only · no lecture rewatching in Phase 2', ram ? 1.25 : 2, 'review'),
         S_('retest', 'Error-log retest', 'Cover the rule, answer from memory, close what you now know', ram ? 0.75 : 1, 'other'),
-        S_('anki', 'Anki', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
+        S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
     case 'light':
       return [
         S_('recap', 'Read your weekly recap', 'Below · pick next week’s 3 repair targets', 0.25, 'other'),
         S_('carry', 'Clear anything carried over', 'Unfinished lectures or sets from this week', 1, 'other', { optional: true }),
         S_('mix', 'Mixed questions from the error log', '20–30 Q', 0.75, 'practice'),
-        S_('anki', 'Anki · due cards', 'Then stop · rest is part of the plan', 0.5, 'anki'),
+        S_('anki', 'Medcards · due cards', 'Then stop · rest is part of the plan', 0.5, 'anki'),
       ];
     case 'qonly': {
       const per = day.partTime ? '30–40 Q' : '60–80 Q';
       return [
         ...day.subjects.map((id) => S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, per, day.partTime ? 0.75 : 1.5, 'practice', { subj: id })),
         S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', day.partTime ? 0.75 : 1, 'review'),
-        S_('anki', 'Anki', day.partTime ? 'Due cards' : `${st.ankiTarget} cards · due first`, day.partTime ? 0.3 : 0.75, 'anki'),
+        S_('anki', 'Medcards', day.partTime ? 'Due cards' : `${st.ankiTarget} cards · due first`, day.partTime ? 0.3 : 0.75, 'anki'),
       ];
     }
     case 'taper':
@@ -281,7 +283,7 @@ function stepsFor(day, st) {
         S_('q', 'Short timed set', `40–60 Q${day.subjects && day.subjects[0] ? ` · ${SUBJECT[day.subjects[0]].short}` : ' · mixed weak areas'}`, 1, 'practice', day.subjects && day.subjects[0] ? { subj: day.subjects[0] } : {}),
         S_('rev', 'Review misses only', 'Fix recurring errors, no new content', 1, 'review'),
         S_('retest', 'Error-log retrieval', 'Top corrections, out loud', 0.75, 'other'),
-        S_('anki', 'Anki · due only', '', 0.5, 'anki'),
+        S_('anki', 'Medcards · due only', '', 0.5, 'anki'),
       ];
     case 'osce':
       if (day.osce === 'start') return [
@@ -306,7 +308,7 @@ function stepsFor(day, st) {
       return [
         S_('skim', 'Skim your error log', 'Top corrections only', 0.75, 'other'),
         S_('logi', 'Logistics', 'Exam card, ID, route, timing, clothes, food', 0.5, 'other'),
-        S_('anki', 'Anki · due only, stop early', 'Sleep on time', 0.3, 'anki'),
+        S_('anki', 'Medcards · due only, stop early', 'Sleep on time', 0.3, 'anki'),
       ];
     default: return [];
   }
@@ -332,7 +334,7 @@ function targetsFor(day, st, f = 1) {
 
 function catchupSteps(day, st) {
   const moved = day.catchup.flatMap((x) => stepsFor(x.content, st).filter((t) => t.kind !== 'anki' && !t.optional).map((t) => ({ ...t, key: `cu:${x.from}:${t.key}`, detail: `Moved from ${label(x.from)}${t.detail ? ' · ' + t.detail : ''}` })));
-  return [...moved, S_('anki', 'Anki · due cards', 'Then stop', 0.5, 'anki')];
+  return [...moved, S_('anki', 'Medcards · due cards', 'Then stop', 0.5, 'anki')];
 }
 
 // Days you could swap with: same kind of day, within the next 7 days, not already moved.

@@ -95,6 +95,8 @@ export const store = {
   allDays() { return Object.fromEntries(Object.entries(state.days).map(([k, v]) => [k, v.data])); },
   errors() { return Object.entries(state.errors).filter(([, v]) => !v.deleted).map(([id, v]) => ({ id, ...v.data })).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || '').localeCompare(a.created || '')); },
   settings() { return state.settings.data || {}; },
+  // Missed topics, the deleted ones included: Medcards has to hear about those too.
+  topicMisses() { return Object.values(state.errors).filter((v) => v.data && v.data.topicId).map((v) => ({ topic: v.data.topicId, on: v.data.on || v.data.date, deleted: !!v.deleted })); },
 
   // ----- writes -----
   updateDay(date, patch) {
