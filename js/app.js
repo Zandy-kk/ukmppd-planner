@@ -179,9 +179,39 @@ function render() {
   $app.innerHTML = shell(r.view, body);
   restoreForms(kept);
   document.documentElement.classList.toggle('sheet-open', !!ui.sheet);
+  balanceDay();
   window.scrollTo(0, y);
   tickTimer();
 }
+// Two columns of different length leave a hole at the bottom. The cards under the plan (carried over, review,
+// recap, suggestions) go to whichever side makes both end together; the plan's rows take up the last bit.
+// The choice is kept while the same cards are on screen, so nothing jumps when you tick something.
+function balanceDay() {
+  const grid = $app.querySelector('.grid.day'); if (!grid || window.innerWidth < 820) return;
+  const [main, side] = grid.children;
+  const loose = [...main.querySelectorAll(':scope > .card:not(.plan)'), ...side.querySelectorAll(':scope > .sugg')];
+  if (!loose.length || !main.querySelector('.plan')) return;
+  const key = [location.hash, todayStr(), window.innerWidth, ...loose.map((c) => c.getAttribute('aria-label'))].join('|');
+  if (!ui.balance || ui.balance.key !== key) {
+    const GAP = 16; const h = (el) => el.getBoundingClientRect().height + GAP;
+    grid.style.alignItems = 'start'; main.classList.add('measure'); side.classList.add('measure');
+    const inMain = loose.map((c) => { main.append(c); return h(c); });
+    const inSide = loose.map((c) => { side.append(c); return h(c); });
+    const base = (col) => [...col.children].filter((c) => !loose.includes(c)).reduce((n, c) => n + h(c), 0);
+    const a = base(main), b = base(side); let best = null;
+    for (let m = 0; m < 2 ** loose.length; m++) {
+      const L = loose.reduce((n, c, i) => n + (m >> i & 1 ? 0 : inMain[i]), a), R = loose.reduce((n, c, i) => n + (m >> i & 1 ? inSide[i] : 0), b);
+      const cost = Math.abs(L - R); // whichever split needs the least stretching
+      if (!best || cost < best.cost) best = { m, cost };
+    }
+    ui.balance = { key, m: best.m };
+    grid.style.alignItems = ''; main.classList.remove('measure'); side.classList.remove('measure');
+  }
+  loose.forEach((c, i) => (ui.balance.m >> i & 1 ? side : main).append(c));
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if ($app.querySelector('.grid.day')) render(); }, 150); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if ($app.querySelector('.grid.day')) { ui.balance = null; render(); } });
 $app.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) render(); }, 0));
 
 // ---------- shared bits ----------
@@ -245,13 +275,13 @@ function viewDay(date, isToday) {
       <div class="hstats">${streakHTML}${countdownHTML()}</div></section>`;
   const banner = preview ? `<div class="banner">Structured study starts ${label(first, { long: true })}. Here's day 1 so you know what's coming.</div>` : '';
 
-  const main = planCard(day, log, live) + (day.type === 'light' ? recapCard(date) : '') + (live ? carryCard() + recallCard() : '') + (preview ? '' : changeDayCard(day, live));
+  const main = planCard(day, log, live) + (day.type === 'light' ? recapCard(date) : '') + (live ? carryCard() + recallCard() : '');
   const realToday = freeDay(todayStr());
   const logArea = preview ? logCard(realToday, store.day(realToday.date), `Log for today · ${label(realToday.date)}`) + missCard(realToday) + checkinCard(realToday, store.day(realToday.date))
     : ['exam', 'osceexam'].includes(day.type) ? '' : day.type === 'osce' ? checkinCard(day, log) : logCard(day, log) + (live ? missCard(day) : '') + checkinCard(day, log);
   const side = logArea + (live ? suggestionCards() : '');
   const over = weekCard(date, live) + monthCard(date) + (live ? eventsCard() : '');
-  return `${hero}${banner}<div class="grid day"><div class="col">${main}</div><aside class="col" aria-label="Log today">${side}</aside></div>
+  return `${hero}${banner}<div class="grid day"><div class="col">${main}</div><aside class="col" aria-label="Log today">${side}</aside></div>${preview ? '' : changeDayCard(day, live)}
     ${journeyCard(live ? todayStr() : date)}<div class="overview">${over}</div>`;
 }
 
@@ -331,7 +361,7 @@ function logForm(day, opts = {}) {
       <label><input type="radio" name="kind" value="to" ${kind === 'to' ? 'checked' : ''}><span>TO score</span></label></div>
     <div class="f only-set"><span class="flabel">Subject</span>${choices.length ? `<div class="pills">${subjRadios}</div>` : subjRadios}
       <select class="only-other" name="subjOther" aria-label="Which subject"><option value="">Mixed / several subjects</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${pref.subjOther === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-    <div class="f"><span class="flabel">Source <span class="muted">(optional)</span></span><div class="pills">${BANKS.map((b) => `<label class="pill r"><input type="radio" name="bank" value="${b}" ${pref.bank === b ? 'checked' : ''}><span>${b}</span></label>`).join('')}</div></div>
+    <div class="f srcs"><span class="flabel">Source <span class="muted">(optional)</span></span><div class="pills">${BANKS.map((b) => `<label class="pill r"><input type="radio" name="bank" value="${b}" ${pref.bank === b ? 'checked' : ''}><span>${b}</span></label>`).join('')}</div></div>
     <div class="fields withgo">
       <div class="f"><label for="q-${uid}">Questions</label><input id="q-${uid}" name="q" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" placeholder="${kind === 'to' ? st.toQuestions : '60'}" data-ph-set="60" data-ph-to="${st.toQuestions}"></div>
       <div class="f"><label for="c-${uid}">Correct</label><input id="c-${uid}" name="c" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="0" required></div>
@@ -404,7 +434,7 @@ function sheetHTML() {
 
 function checkinCard(day, log) {
   const e = +log.energy || 0;
-  return `<section class="card" aria-label="Anki and energy">
+  return `<section class="card ckcard" aria-label="Anki and energy">
     <div class="ckrow"><label for="anki-${day.date}"><b>Anki cards done</b><span>${day.targets.anki ? `Target ${day.targets.anki} · ` : ''}${esc(day.targets.ankiNote)}</span></label><input id="anki-${day.date}" inputmode="numeric" data-in="anki" data-date="${day.date}" value="${log.anki ?? ''}" placeholder="0"></div>
     <details ${+log.backlog ? 'open' : ''}><summary>+ Due backlog left over (only if there is one)</summary>
       <div class="f" style="margin-top:8px"><label for="bl-${day.date}">Cards still due</label><input id="bl-${day.date}" inputmode="numeric" data-in="backlog" data-date="${day.date}" value="${log.backlog ?? ''}" placeholder="0"></div></details>
@@ -430,19 +460,24 @@ function urgentLines() {
   const ev = urgentEvents(); if (!ev.length) return '';
   return `<div class="evlines">${ev.map((e) => `<div class="evl admin due"><span><b>${esc(e.action)}</b> · ${esc(e.id === 'reg-open' ? e.detail : `${e.title}, ${whenText(e.date).toLowerCase()}`)}</span><button class="btn sm" data-act="evdone" data-id="${e.id}">Mark done</button></div>`).join('')}</div>`;
 }
-function eventsCard() {
-  const today = todayStr(); const st = settings(); const done = st.eventsDone || {};
-  const all = EVENTS(st);
-  const shown = new Set(urgentEvents().map((e) => e.id));
-  const list = all.filter((e) => e.date > today && diffDays(today, e.date) <= 21 && !shown.has(e.id));
-  const next = all.find((e) => e.date > today && !shown.has(e.id));
-  if (!next) return '';
-  const item = (e) => `<li class="ev-i ${e.kind} ${e.date < today ? 'late' : ''} ${done[e.id] ? 'done' : ''}">
+function eventItem(e) {
+  const today = todayStr(); const done = settings().eventsDone || {};
+  return `<li class="ev-i ${e.kind} ${done[e.id] ? 'done' : ''} ${e.date < today ? 'past' : ''}">
       <span class="ev-d"><b>${parse(e.date).getUTCDate()}</b>${label(e.date).split(' ')[2]}</span>
       <span class="ev-t"><b>${esc(e.title)}</b><span>${esc(whenText(e.date))}${e.detail ? ' · ' + esc(e.detail) : ''}</span></span>
       ${e.action ? (done[e.id] ? `<button class="ev-x on" data-act="evdone" data-id="${e.id}" aria-label="Undo: ${esc(e.action)}">${I.check(14)}</button>` : `<button class="ev-x" data-act="evdone" data-id="${e.id}" aria-label="Mark done: ${esc(e.action)}"></button>`) : ''}</li>`;
-  const body = list.length ? `<ul class="ev-list">${list.map(item).join('')}</ul>` : `<ul class="ev-list">${item(next)}</ul>`;
-  return `<section class="card" aria-label="Dates and deadlines" id="events"><div class="card-h"><span class="ttl">${list.length ? 'Coming up' : 'Next date'}</span><a class="more-link" href="#cal">Calendar →</a></div>${body}</section>`;
+}
+// All official dates, on the Calendar page next to the last month.
+function datesCard() {
+  return `<section class="card datescard" aria-label="Key dates"><span class="ttl">Key dates</span><ul class="ev-list">${EVENTS(settings()).map(eventItem).join('')}</ul></section>`;
+}
+function eventsCard() {
+  const today = todayStr(); const all = EVENTS(settings());
+  const shown = new Set(urgentEvents().map((e) => e.id));
+  const list = all.filter((e) => e.date > today && !shown.has(e.id)).slice(0, 6);
+  if (!list.length) return '';
+  const body = `<ul class="ev-list">${list.map(eventItem).join('')}</ul>`;
+  return `<section class="card" aria-label="Dates and deadlines" id="events"><div class="card-h"><span class="ttl">Coming up</span><a class="more-link" href="#cal">Calendar →</a></div>${body}</section>`;
 }
 
 // ---------- countdown ----------
@@ -601,7 +636,7 @@ function heatmapCard() {
   const ws0 = weekStart(P[0].date);
   const weeks = Math.ceil((diffDays(ws0, P[P.length - 1].date) + 1) / 7);
   const byDate = Object.fromEntries(cells.map((c) => [c.date, c]));
-  let cols = '';
+  let cols = '', lastMon = '';
   for (let w = 0; w < weeks; w++) {
     let col = '';
     for (let i = 0; i < 7; i++) {
@@ -610,8 +645,9 @@ function heatmapCard() {
       const tip = `${label(dt)} · ${TYPE_LABEL[c.type]}${c.lvl >= 0 ? ` · ${fmtH(c.hours)}${c.score !== null ? ` · ${Math.round(c.score * 100)}% of steps` : ''}` : ''}`;
       col += `<a class="hm l${c.lvl < 0 ? 'f' : c.lvl} ${dt === today ? 'today' : ''} ${c.type === 'exam' || c.type === 'osceexam' ? 'exam' : ''}" href="#day/${dt}" title="${esc(tip)}" aria-label="${esc(tip)}"></a>`;
     }
-    const first = addDays(ws0, w * 7);
-    cols += `<div class="hmc"><span class="hml">${w === 0 || first.slice(8) <= '07' ? label(first).split(' ')[2] : ''}</span>${col}</div>`;
+    // Name a month once, above its first full week (the plan's first day may fall mid-week).
+    const first = w ? addDays(ws0, w * 7) : P[0].date; const mon = label(first).split(' ')[2];
+    cols += `<div class="hmc"><span class="hml">${mon !== lastMon ? mon : ''}</span>${col}</div>`; lastMon = mon;
   }
   const hrs = cells.reduce((n, c) => n + (c.lvl >= 0 ? c.hours : 0), 0);
   const full = cells.filter((c) => c.score !== null && c.score >= 0.8 && c.date <= today).length;
@@ -661,7 +697,7 @@ function changeDayCard(day, live) {
   // Already changed: show what happened + undo.
   if (day.mode) {
     const to = day.displacedTo ? `The original plan (${esc(day.modeFrom.title)}) moved to <b>${label(day.displacedTo)}</b>.` : 'The original plan stays in Carried over until you clear it.';
-    return `<section class="card change" aria-label="Change this day">${head}
+    return `<section class="card change wide" aria-label="Change this day">${head}
       <p class="note">Changed to <b>${esc(TYPE_LABEL[day.type])}</b>. ${to}</p>
       <button class="btn" data-act="unmode" data-date="${day.date}" style="align-self:flex-start">Undo, go back to the plan</button></section>`;
   }
@@ -715,7 +751,7 @@ function changeDayCard(day, live) {
   const qSel = `<select class="minisel" data-in="modesubj" aria-label="Subject for questions only">${SUBJECTS.map((x) => `<option value="${x.id}" ${(ui.modeSubj || (day.subjects || [])[0]) === x.id ? 'selected' : ''}>${esc(x.short)}</option>`).join('')}</select>`;
   const qOpt = day.type === 'qonly' ? '' : `<div class="choice as-div"><span><b>Questions only</b><em>No lecture · ${moves}</em></span>${qSel}<button class="mini-go" data-act="mode" data-date="${day.date}" data-v="questions">Do it</button></div>`;
   const light = day.type === 'light' ? '' : `<button class="choice" data-act="mode" data-date="${day.date}" data-v="light"><span><b>Light day</b><em>Anki, daily recall, 20–30 Q · ${moves}</em></span><i>Do it</i></button>`;
-  return `<section class="card change" aria-label="Change this day">${head}
+  return `<section class="card change wide" aria-label="Change this day">${head}
     <div class="chg"><div class="swapbox"><h3 class="sub">Swap subject</h3>${swapHTML}</div>
     <div class="swapbox"><h3 class="sub">Change the day</h3><div class="choices">${toNote}${qOpt}${light}</div></div></div>
   </section>`;
@@ -743,7 +779,8 @@ function viewCalendar() {
     const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     let cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dh">${d}</div>`).join('');
     for (let i = 0; i < firstDow; i++) cells += '<div class="cell empty"></div>';
-    for (let n = 1; n <= dim; n++) {
+    const planEnd = addDays(weekStart(P[P.length - 1].date), 6); // no empty weeks after the plan
+    for (let n = 1; n <= dim && `${m}-${pad(n)}` <= planEnd; n++) {
       const date = `${m}-${pad(n)}`; const pd = P.find((x) => x.date === date);
       if (!pd) { cells += `<div class="cell empty"><span class="n">${n}</span></div>`; continue; }
       const lg = logs[date] || {}; const d = materialize(pd, lg);
@@ -756,7 +793,7 @@ function viewCalendar() {
   const c = P.reduce((a, d) => { a[d.type] = (a[d.type] || 0) + 1; return a; }, {});
   const lg = (cls, txt) => `<span class="chip"><span class="sw ${cls}"></span>${txt}</span>`;
   const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}${c.osce ? lg('t-osce', `OSCE prep ${c.osce}`) : ''}<span class="chip"><span class="evk" aria-hidden="true"></span>Deadline / event</span><span class="chip"><span class="dot"></span>Logged</span></div>`;
-  return `<section class="hero"><div><div class="eyebrow">Calendar</div><h1 class="h1">${P.length} days</h1><div class="meta" style="margin-bottom:12px">${label(P[0].date, { long: true })} → ${label(P[P.length - 1].date, { long: true })}</div>${legend}</div></section><div class="months">${body}</div>`;
+  return `<section class="hero"><div><div class="eyebrow">Calendar</div><h1 class="h1">${P.length} days</h1><div class="meta" style="margin-bottom:12px">${label(P[0].date, { long: true })} → ${label(P[P.length - 1].date, { long: true })}</div>${legend}</div></section><div class="months">${body}${datesCard()}</div>`;
 }
 
 // ---------- Stats ----------
@@ -804,7 +841,7 @@ function lineChart(pts) {
   const sy = (v) => T + ((y1 - Math.max(y0, Math.min(y1, v))) * (H - T - B)) / (y1 - y0);
   const grid = [40, 60, 80, 100].map((v) => `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${v}</text>`).join('');
   const ref = `<line x1="${L}" x2="${W - R}" y1="${sy(S.TARGET)}" y2="${sy(S.TARGET)}" stroke="var(--accent)" stroke-dasharray="5 4"/><text x="${W - R}" y="${sy(S.TARGET) - 6}" text-anchor="end">target 92</text>
-    <line x1="${L}" x2="${W - R}" y1="${sy(S.PASS_MARK)}" y2="${sy(S.PASS_MARK)}" stroke="var(--pri-dot)" stroke-dasharray="5 4"/><text x="${W - R}" y="${sy(S.PASS_MARK) - 6}" text-anchor="end">pass mark 66.4 (Feb 2026)</text>`;
+    <line x1="${L}" x2="${W - R}" y1="${sy(S.PASS_MARK)}" y2="${sy(S.PASS_MARK)}" stroke="var(--pri-dot)" stroke-dasharray="5 4"/><text x="${L + 6}" y="${sy(S.PASS_MARK) + 15}">pass mark 66.4 (Feb 2026)</text>`;
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${sx(i)},${sy(p.y)}`).join(' ');
   const area = pts.length > 1 ? `<path d="${path} L${sx(pts.length - 1)},${sy(y0)} L${sx(0)},${sy(y0)} Z" fill="var(--accent)" opacity="0.07"/>` : '';
   const step = Math.ceil(pts.length / 4);
@@ -947,10 +984,10 @@ function viewSettings() {
         <p class="meta" style="margin:0">${P.length} days · ${c.lecture || 0} lecture · ${c.practice || 0} practice · ${c.review || 0} review · ${c.to || 0} TO · ${c.drill || 0} drill · ${c.light || 0} light${c.osce ? ` · ${c.osce} OSCE prep` : ''}</p>
         ${Object.keys(st.overrides || {}).length ? '<button class="btn" data-act="clearov" style="align-self:flex-start">Undo all day changes</button>' : ''}
       </section>
+      <section class="card"><span class="ttl">Account and sync</span>${acct}</section>
     </div>
     <div class="col">
       <section class="card"><div class="card-h"><span class="ttl">Subject tiers</span><span class="meta">You can also change these on Today and Stats</span></div>${gapNote()}${groups}</section>
-      <section class="card"><span class="ttl">Account and sync</span>${acct}</section>
       <section class="card"><span class="ttl">Backup</span>
         <div class="srow"><div class="sl"><span class="lbl">Your data as a file</span><span>Download or restore everything</span></div>
           <div class="btns"><button class="btn" data-act="export">Export</button><label class="btn" for="importfile">Import</label><input id="importfile" type="file" accept="application/json,.json" class="hidden" data-in="import"></div></div>
