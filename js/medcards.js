@@ -17,17 +17,26 @@ export function subjectOf(deck, topic = '') {
 }
 
 const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-// Every typed word must appear; a match in the topic's own name comes before a match in its extra words.
+const plain = (s) => ` ${norm(s).replace(/[^a-z0-9]+/g, ' ').trim()} `;
+// How well one typed word fits, lower is better. Whole words beat parts of words, so abbreviations (ANC, KET, HT) find their own topic.
+function fit(name, rest, w) {
+  if (name.startsWith(` ${w} `)) return 0;
+  if (name.includes(` ${w} `)) return 1;
+  if (name.startsWith(` ${w}`)) return 2;
+  if (rest.includes(` ${w} `)) return 3;
+  if (name.includes(` ${w}`)) return 4;
+  if (rest.includes(` ${w}`)) return 5;
+  return name.includes(w) ? 6 : rest.includes(w) ? 7 : Infinity;
+}
+// Every typed word must appear somewhere; equal scores put the shortest name first.
 export function searchTopics(topics, query, limit = 8) {
   const words = norm(query).split(/[^a-z0-9]+/).filter(Boolean);
   if (words.join('').length < 2) return [];
-  const starts = (text, w) => (' ' + text.replace(/[^a-z0-9]+/g, ' ')).includes(' ' + w);
   const out = [];
   for (const t of topics) {
-    const name = norm(t.topic), all = `${name} ${norm(t.words)} ${norm(t.deckName)}`;
-    if (!words.every((w) => all.includes(w))) continue;
-    const score = words.reduce((n, w) => n + (name.startsWith(w) ? 0 : starts(name, w) ? 1 : name.includes(w) ? 2 : starts(all, w) ? 3 : 4), 0);
-    out.push({ t, score, len: name.length });
+    const name = plain(t.topic), rest = plain(t.words) + plain(t.deckName);
+    const score = words.reduce((n, w) => n + fit(name, rest, w), 0);
+    if (score < Infinity) out.push({ t, score, len: t.topic.length });
   }
   return out.sort((a, b) => a.score - b.score || a.len - b.len || a.t.topic.localeCompare(b.t.topic)).slice(0, limit).map((x) => x.t);
 }

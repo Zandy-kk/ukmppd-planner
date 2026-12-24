@@ -25,6 +25,25 @@ test('two or three letters find a topic, name matches first', () => {
   assert.deepEqual(searchTopics(TOPICS, 'zzz'), []);
 });
 
+test('a short abbreviation finds its topic before names that only contain the letters', () => {
+  const list = [
+    T('pulmonologi', 'Tumor Pancoast', 'Kanker paru Respirasi'), T('obgyn', 'Antenatal Care', 'ANC kehamilan normal terpadu buku KIA'),
+    T('obgyn', 'Ketuban pecah dini (KPD)', 'PROM'), T('obgyn', 'Kehamilan ektopik (KET)', 'hamil di luar kandungan ectopic'),
+    T('pulmonologi', 'Kriteria Light', 'Efusi pleura'), T('kardiologi', 'Hipertensi esensial', 'HT tekanan darah tinggi'),
+    T('bedah', 'Iskemia tungkai akut', 'ALI acute limb ischemia'), T('nefro-reumato', 'ISK pada kehamilan', 'amoksisilin'), T('nefro-reumato', 'Pielonefritis akut (ISK)', 'pyelonephritis'),
+  ];
+  const names = (q) => searchTopics(list, q).map((t) => t.topic);
+  assert.deepEqual(names('ANC'), ['Antenatal Care', 'Tumor Pancoast']);
+  assert.deepEqual(names('KET'), ['Kehamilan ektopik (KET)', 'Ketuban pecah dini (KPD)']);
+  assert.deepEqual(names('HT'), ['Hipertensi esensial', 'Kriteria Light']);
+  assert.deepEqual(names('ISK'), ['ISK pada kehamilan', 'Pielonefritis akut (ISK)', 'Iskemia tungkai akut']);
+});
+
+test('topic search order: whole words first, then beginnings, then letters inside a word', () => {
+  const list = [T('x', 'Rabun', 'zabcz'), T('x', 'Zabcz'), T('x', 'Beta', 'abcd'), T('x', 'Beta abcd'), T('x', 'Gamma', 'abc'), T('x', 'Abcd'), T('x', 'Delta (ABC)'), T('x', 'ABC delta')];
+  assert.deepEqual(searchTopics(list, 'abc').map((t) => `${t.topic}/${t.words}`), ['ABC delta/', 'Delta (ABC)/', 'Abcd/', 'Gamma/abc', 'Beta abcd/', 'Beta/abcd', 'Zabcz/', 'Rabun/zabcz']);
+});
+
 test('a login page or half an answer is not taken for a status', () => {
   assert.equal(cleanStatus('<html>'), null);
   assert.equal(cleanStatus({ day: '2027-01-13' }), null);
