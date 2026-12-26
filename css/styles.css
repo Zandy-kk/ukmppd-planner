@@ -212,22 +212,29 @@ details summary::-webkit-details-marker { display: none; }
 
 /* calendar */
 .legend { display: flex; flex-wrap: wrap; gap: 6px; }
-.months > .card > .cal { flex: 1; grid-template-rows: auto; grid-auto-rows: minmax(56px, 1fr); }
 .datescard .ev-list { flex: 1; display: grid; gap: 8px; }
 .datescard { container-type: inline-size; }
 @container (min-width: 480px) { .datescard .ev-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .datescard .ev-list .ev-i:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .months > .datescard:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* iPad: half a page is too narrow for two columns of dates, so the last month and the dates each get a full row */
+@media (max-width: 1199px) { .months > .datescard, .months > .card:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; } }
 .months { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
-.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(56px, auto); gap: 4px; }
+@media (min-width: 760px) { .cal { grid-auto-rows: minmax(72px, auto); } }
 .cal .dh { font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; padding: 2px 0 4px; }
-.cell { min-height: 64px; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); position: relative; min-width: 0; }
-.cell .n { font-size: 11px; color: var(--muted); font-weight: 500; }
+.cell { border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); position: relative; min-width: 0; }
+.cell .n { display: flex; align-items: center; justify-content: space-between; min-height: 16px; font-size: 11px; color: var(--muted); font-weight: 500; }
+.cell .marks { display: inline-flex; align-items: center; gap: 4px; }
+.cell .marks span { display: inline-flex; }
+.cell .some { font-size: 10px; font-weight: 600; }
+.cell .ok, .okk { color: var(--mai-dot); } .t-to .ok, .t-to .some { color: var(--cd-ink); } .okk, .evk { display: inline-flex; }
+.cell .ev, .evk { color: var(--accent); } .t-to .ev { color: var(--rose); } .t-exam .ev, .t-osceexam .ev { color: var(--card); }
 .cell .c { font-size: 11px; font-weight: 700; line-height: 1.2; }
-@media (max-width: 499px) { .cell { min-height: 56px; padding: 5px 4px; } .cell .c { font-size: 10px; } .cal { gap: 3px; } }
-.cell.empty { background: transparent; border-color: transparent; }
+@media (max-width: 499px) { .cell { padding: 5px 3px 5px 4px; } .cell .c { font-size: 10px; letter-spacing: -0.02em; margin-right: -3px; } .cal { gap: 3px; } }
+.cell.out { background: none; border-style: dashed; }
 .cell.today { box-shadow: 0 0 0 2px var(--accent); }
-.cell .ok { position: absolute; top: 7px; right: 7px; width: 6px; height: 6px; border-radius: 999px; background: var(--mai-dot); }
-.cell.past { opacity: 0.7; }
+.cell.sel { box-shadow: 0 0 0 2px var(--ink); }
+.cell.past { opacity: 0.82; }
 .t-lecture { background: var(--soft); border-color: transparent; } .t-lecture .c { color: var(--accent-ink); }
 .t-practice, .t-qonly { background: var(--str-bg); border-color: transparent; } .t-practice .c, .t-qonly .c { color: var(--str); }
 .t-review { background: var(--plum-bg); border-color: transparent; } .t-review .c { color: var(--plum); }
@@ -324,18 +331,6 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .ws { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--muted); }
 .ws.ok { width: 22px; height: 22px; border-radius: 999px; background: var(--mai-dot); color: var(--on); display: inline-flex; align-items: center; justify-content: center; }
 .ws.part { color: var(--str); } .ws.now { color: var(--accent-ink); } .ws.ex { color: var(--pri); }
-
-/* month mini calendar */
-.mini-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.mini-cal .mh { font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; }
-.mc { aspect-ratio: 1; border-radius: 8px; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); position: relative; }
-.mc.out { color: var(--line2); border-color: transparent; background: transparent; font-weight: 400; }
-.mc.t-lecture { background: var(--soft); border-color: transparent; color: var(--accent-ink); } .mc.t-practice, .mc.t-qonly { background: var(--str-bg); border-color: transparent; color: var(--str); } .mc.t-review { background: var(--plum-bg); border-color: transparent; color: var(--plum); } .mc.t-drill { background: var(--mai-bg); border-color: transparent; color: var(--mai); } .mc.t-catchup { background: var(--well); color: var(--ink); }
-.mc.t-to { background: var(--cd-bg); border-color: transparent; color: var(--cd-ink); } .mc.t-taper, .mc.t-eve { background: var(--soft); border-color: var(--rose); color: var(--accent-ink); } .mc.t-exam { background: var(--coffee); border-color: transparent; color: var(--card); } .mc.t-light { color: var(--muted); font-weight: 500; }
-.mc.today { box-shadow: 0 0 0 2px var(--ink); }
-.mc.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
-.mc i { position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 999px; background: var(--mai-dot); }
-.mc.t-to i, .mc.t-exam i { background: var(--cd-ink); }
 
 /* daily recall */
 .recall .rq { padding: 16px; border-radius: 14px; background: var(--soft); }
@@ -454,6 +449,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .choice > i { font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent-ink); white-space: nowrap; }
 .choice.as-div { flex-wrap: wrap; }
 .choice.as-div > span { flex: 1 1 150px; }
+@media (max-width: 499px) { .choice.as-div > span { flex-basis: 100%; } .choice.as-div .minisel { flex: 1; max-width: none; } }
 .minisel { height: 36px; border-radius: 9px; border: 1px solid var(--line2); background: var(--bg); color: var(--ink); padding: 0 8px; font-size: 14px; max-width: 140px; }
 .mini-go { height: 36px; padding: 0 12px; border-radius: 9px; border: none; background: var(--accent); color: var(--on); font-weight: 700; font-size: 12px; }
 .lock { font-size: 13px; color: var(--ink2); padding: 10px 12px; border-radius: 12px; background: var(--well); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
@@ -504,18 +500,14 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .chg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .chg { display: grid; gap: 20px; }
-.chg .swapbox { justify-content: space-between; }
-.chg .swapbox .choices { flex: 1; }
-.chg .swapbox .choices .choice { flex: 1 0 auto; }
 @media (min-width: 820px) and (max-width: 1099px) { .choice.as-div { flex-wrap: nowrap; } .choice.as-div > span { flex: 1 1 0; } .choice.as-div .minisel { width: 104px; } }
 .change.wide { margin-top: 16px; container-type: inline-size; }
 .overview { display: grid; gap: 16px; }
 .overview > .card { justify-content: flex-start; }
-.overview .wlist, .overview .ev-list, .overview .mini-cal { flex: 1; }
+.overview .wlist { flex: 1; }
 .overview .wrow { flex: 1; }
-.overview .ev-i { flex: 1; max-height: 96px; }
-.overview .mini-cal { grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
-.overview .mc { aspect-ratio: auto; min-height: 44px; }
+/* the month grows with the week beside it, but a short month never turns into tall boxes */
+.overview .cal { flex: 1; grid-auto-rows: minmax(56px, 1fr); max-height: calc(28px + var(--weeks) * 84px); }
 /* both columns end on the same line: the plan's rows share out any spare height */
 .grid.day { align-items: stretch; }
 .grid.day > .wide { grid-column: 1 / -1; }
@@ -538,15 +530,12 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   .wrap:has(.overview) { padding-bottom: 40px; }
   .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview > :nth-child(3) { grid-column: 1 / -1; }
-  .overview > :nth-child(3) .ev-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview .ev-i:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .overview > :nth-child(3) .ev-list { flex-flow: row wrap; }
+  .overview .ev-i { flex: 1 1 300px; }
   .fab-today { display: none; } /* logging sits next to the plan */
 }
 @media (min-width: 1100px) {
   .grid.day { grid-template-columns: minmax(0, 1fr) 356px; }
-  .overview:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .overview > :nth-child(3) { grid-column: auto; }
-  .overview > :nth-child(3) .ev-list { display: flex; }
 }
 /* title and countdown share the first line, the labels get the full width under them */
 @media (min-width: 760px) and (max-width: 1099px) {
@@ -578,6 +567,11 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .ritem .rcue { font-size: 19px; margin-top: 2px; overflow-wrap: anywhere; }
 .rbtns { display: flex; gap: 6px; flex-shrink: 0; }
 .rbtns .btn { min-height: 38px; padding: 0 14px; }
+
+/* carried over: join older question sets */
+.joinsets { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border-radius: 12px; background: var(--soft); font-size: 14px; }
+.joinsets > span { flex: 1 1 220px; }
+.joinsets b { font-weight: 600; }
 
 /* any-subject picker */
 .swapbox { display: flex; flex-direction: column; gap: 10px; }
@@ -674,18 +668,8 @@ html.printview .fab, html.printview .tabbar { display: none; }
 /* ---------- Final timeline: OSCE days, official TO, deadlines ---------- */
 .t-osce { background: var(--plum-bg); border-color: var(--plum); } .t-osce .c { color: var(--plum); }
 .t-osceexam { background: var(--coffee); border-color: transparent; } .t-osceexam .c, .t-osceexam .n { color: var(--card); }
-.cell.official, .mc.official { box-shadow: inset 0 0 0 2px var(--rose); }
-.mc.t-osce { background: var(--plum-bg); border-color: var(--plum); color: var(--plum); }
-.mc.t-osceexam { background: var(--coffee); border-color: transparent; color: var(--card); }
-.mc.t-osceexam i { background: var(--card); }
+.cell.official { box-shadow: inset 0 0 0 2px var(--rose); }
 .j-osce { background: var(--plum); }
-.cell { position: relative; }
-.cell .ev { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--card); }
-.t-to .ev, .t-exam .ev, .t-osceexam .ev { background: var(--rose); box-shadow: 0 0 0 2px var(--cd-bg); }
-.mc { position: relative; }
-.mc.has-ev::after { content: ''; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.mc.t-to.has-ev::after, .mc.t-exam.has-ev::after, .mc.t-osceexam.has-ev::after { background: var(--rose); }
-.evk { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; }
 
 .ev-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .ev-i { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 8px 10px 8px 8px; border-radius: 12px; background: var(--well); }

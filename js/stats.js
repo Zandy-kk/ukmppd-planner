@@ -91,11 +91,35 @@ export function carryOver(plan, logs, today, materialize) {
     const day = materialize(pd, log);
     day.steps.forEach((s) => {
       if (!CARRY_KINDS.has(s.kind) || s.optional || s.noCarry || isDone(log, s.key) || (log.dropped && log.dropped[s.key])) return;
-      out.push({ date: pd.date, key: s.key, title: s.title, hours: s.hours, kind: s.kind, lecture: s.lecture });
+      out.push({ date: pd.date, key: s.key, title: s.title, hours: s.hours, kind: s.kind, lecture: s.lecture, subj: s.subj });
     });
   });
+  openCombos(logs, today).forEach(([date, c]) => out.push({ date, key: 'combo', title: `Mixed questions${c.subjects.length ? ` · ${c.subjects.map((id) => SUBJECT[id].short).join(', ')}` : ''}`, hours: c.hours, kind: 'combo', subjects: c.subjects, q: c.q, count: c.items.length }));
+  const rank = { lecture: 0, combo: 1 }; // a missed lecture first: its questions make no sense before it
+  return out.sort((a, b) => (rank[a.kind] ?? 2) - (rank[b.kind] ?? 2));
+}
+// Older question sets joined into one short mixed set. It is saved in the log of the day you made it: { items, subjects, q, hours }.
+const openCombos = (logs, today) => Object.keys(logs).sort().filter((d) => d <= today && diffDays(d, today) <= 14 && logs[d].combo && !isDone(logs[d], 'combo') && !(logs[d].dropped || {}).combo).map((d) => [d, logs[d].combo]);
+// Returns what to save per day, or null when there is nothing to join.
+export function combineSets(plan, logs, today, materialize) {
+  const sets = carryOver(plan, logs, today, materialize).filter((x) => x.kind === 'practice');
+  const open = (openCombos(logs, today).find(([d]) => d === today) || [])[1];
+  if (sets.length < (open ? 1 : 2)) return null;
+  const items = [...(open ? open.items : []), ...sets.map(({ date, key }) => ({ date, key }))];
+  const subjects = SUBJECTS.map((s) => s.id).filter((id) => (open && open.subjects.includes(id)) || sets.some((x) => x.subj === id));
+  const q = Math.min(60, Math.max(30, subjects.length * 10));
+  const out = {};
+  sets.forEach((x) => { out[x.date] = { dropped: { ...((out[x.date] || logs[x.date] || {}).dropped || {}), [x.key]: true } }; });
+  const log = logs[today] || {};
+  out[today] = { combo: { items, subjects, q, hours: Math.round((q / 60) * 4) / 4 }, done: { ...(log.done || {}), combo: false }, dropped: { ...(log.dropped || {}), combo: false } };
   return out;
 }
+combineSets.undo = (logs, date) => {
+  const out = {};
+  logs[date].combo.items.forEach((x) => { const dropped = { ...((out[x.date] || logs[x.date] || {}).dropped || {}) }; delete dropped[x.key]; out[x.date] = { dropped }; });
+  out[date] = { ...(out[date] || {}), combo: null };
+  return out;
+};
 // The next Saturday practice day or Sunday light day, where carried items fit best.
 export function nextCatchUp(plan, today) {
   const d = plan.find((x) => x.date >= today && (x.type === 'light' || x.type === 'practice'));

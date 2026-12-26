@@ -9,9 +9,10 @@ Final timeline (UKNPDPD Periode 1, Feb 2027). Dates can be changed in Settings a
 | Dates | What happens |
 |---|---|
 | 1–19 Dec | Afternoon lectures (3–4 h): one Medsense part per weekday, quick questions after it, Saturday practice, light Sunday |
-| 21 Dec – 1 Jan | Full days: one part a day plus its questions. Sat 26 Dec is catch-up + mixed questions (no TOs in December) |
-| 2–7 Jan | Review days: rewatch only what you're stuck on + 60–80 Q, two subjects a day. Material done Thu 7 Jan |
-| 8 Jan – 6 Feb | Full TO + review five days a week (start 07:00, like the real CBT). Wednesday = drill + 2 h OSCE practice with your partner. Sunday light |
+| 21 Dec – 1 Jan | Full days: one part a day plus its questions (60–80, from 28 Dec 40–50). Sat 26 Dec is catch-up + mixed questions (no TOs in December) |
+| Sat 2 Jan | First full TO, to see what the review week should repair |
+| 4–7 Jan | Review days: rewatch only what you're stuck on + 60–80 Q, two subjects a day. Material done Thu 7 Jan |
+| 8 Jan – 6 Feb | Full TO + review up to four days a week (start 07:00, like the real CBT). Drill days for the subjects that would otherwise not come back: 9 Jan Pulmo + Surgery, 16 Jan ENT + Ophtha, 21 Jan Nephro + Peds, 30 Jan Rheum + Psych, 6 Feb Forensic + Public Health. Wednesday = drill + 2 h OSCE practice with your partner. Sunday light |
 | Sat 23 / Sun 24 / Mon 25 Jan | Light day → official Try Out CBT → deep review + re-sort your tiers |
 | 8–13 Feb | Taper (Ramadan, ~3 h): one Priority subject a day + printed error log. CBT connection test 10 Feb |
 | Sun 14 Feb, 07:00 | CBT |
@@ -76,9 +77,10 @@ In **Authentication → URL Configuration**, set **Site URL** to your GitHub Pag
 - **Tiers:** tap a tier chip (on Today, Stats or Settings) to switch Priority / Strengthen / Maintain.
 - **Theme:** the moon/sun button switches dark and light mode; Settings → Appearance has Auto. There's an optional timer on practice and TO steps.
 - **Medcards:** connect it once (see below) and there is nothing to enter: the step shows cards done and due, and ticks itself when Medcards says today is finished. Not connected: tick the step yourself and enter cards done.
+- **Carried over:** missed lectures come first. **Combine them** joins older question sets into one mixed set of up to 60 questions; **Undo** brings the separate sets back.
 - **Energy:** tap 1 to 5.
 - **Quick miss:** type 2–3 letters of the topic, tap it, done. Go straight on with the next one; **Undo** is next to each. Those cards come back first in Medcards from the next day. **Type a note instead** is there for anything that isn't in the list, and is all you see when Medcards isn't connected.
-- **Error log:** one short line per miss, e.g. "Kriteria endocarditis". Tap the pencil to edit an entry.
+- **Error log:** one short line per miss, e.g. "Duke criteria for endocarditis". Tap the pencil to edit an entry.
 - **Print / PDF:** Errors → **Print / PDF**. Choose Open, Rewatch or All, group by subject or by reason, then **Print / Save PDF**. On iPhone/iPad, tap Print, then Save to Files or Share. Tap **Rewatch** on concepts you still don't get; they appear on that subject's next review day.
 - **Review today:** up to 3 open typed notes a day (missed topics come back as cards in Medcards instead). Tap **Solid** (comes back in 3, 7, 14, then 30 days) or **Again** (tomorrow).
 - **Sundays:** read the weekly recap and pick next week's repair targets.

@@ -36,7 +36,7 @@ export const DEFAULT_SETTINGS = {
   examDate: '2027-02-14',
   examTime: '07:00',
   firstTO: '2027-01-01',      // no full TOs before this date
-  officialTO: '2027-01-24',   // Try Out CBT resmi
+  officialTO: '2027-01-24',   // official Try Out CBT
   osceDate: '2027-02-20',
   osceTime: '07:00',
   ramadanStart: '2027-02-08',
@@ -49,28 +49,39 @@ export const DEFAULT_SETTINGS = {
 // Lecture order: Priority + Strengthen in December, Maintain after Dec 25.
 const LECTURE_ORDER = ['CARD', 'HEMA', 'ENDO', 'DERM', 'GI', 'INF', 'NEPH', 'NEURO', 'OBGYN', 'PED', 'PULM', 'RHEUM', 'SURG', 'ENT', 'FOR', 'OPH', 'PSY', 'PH'];
 // Settings saved before the final timeline (Dec 2026) get these dates once.
-export const PLAN_VERSION = 2;
+export const PLAN_VERSION = 3;
 export const TIMELINE_V2 = { fullTimeStart: '2026-12-21', materialEnd: '2027-01-07', examDate: '2027-02-14', examTime: '07:00', officialTO: '2027-01-24', osceDate: '2027-02-20', osceTime: '07:00', planVersion: 2 };
+
+// Plan version 3 (26 Dec 2026). Subjects that had no day of their own after their lecture get one in place of a TO,
+// and a first TO on 2 Jan shows what to repair in the review week.
+const MAPPING_TO = '2027-01-02';
+const EXTRA_DRILLS = { '2027-01-09': ['PULM', 'SURG'], '2027-01-16': ['ENT', 'OPH'], '2027-01-21': ['NEPH', 'PED'], '2027-01-30': ['RHEUM', 'PSY'], '2027-02-06': ['FOR', 'PH'] };
+const LIGHTER_FROM = '2026-12-28'; // full lecture days from here on ask for 40–50 questions
+// The days of that update you had already changed yourself: they keep the plan you changed (saved as settings.keepDays).
+export function touchedDays(st) {
+  const ov = st.overrides || {};
+  return [MAPPING_TO, ...Object.keys(EXTRA_DRILLS)].filter((d) => (st.swaps || []).some((x) => x.a === d || x.b === d) || (st.modes || {})[d] || (ov[d] && (ov[d].type || ov[d].s1 || ov[d].s2)));
+}
 
 // Official dates and admin deadlines (UKNPDPD Periode 1, Feb 2027). action = something to tick off.
 export function events(st = DEFAULT_SETTINGS) {
   const s = { ...DEFAULT_SETTINGS, ...st };
   return [
     { id: 'reg-open', date: '2027-01-11', title: 'UKNPDPD registration opens', detail: 'Open 11–20 Jan', kind: 'admin', action: 'Register for UKNPDPD' },
-    { id: 'to-reg', date: '2027-01-15', title: 'Last day to register for Try Out CBT', detail: 'The Try Out itself is 24 Jan', kind: 'admin', action: 'Register for the Try Out' },
+    { id: 'to-reg', date: '2027-01-15', title: 'Last day to register for Try Out CBT', detail: 'Try Out is 24 Jan', kind: 'admin', action: 'Register for the Try Out' },
     { id: 'reg-close', date: '2027-01-20', title: 'UKNPDPD registration closes', detail: 'Invoices go out 11–20 Jan', kind: 'admin' },
     { id: 'pay', date: '2027-01-22', title: 'Payment deadline', detail: 'Pay the UKNPDPD invoice', kind: 'admin', action: 'Pay the invoice' },
     { id: 'to-off', date: s.officialTO, title: 'Try Out CBT (official)', detail: 'Treat it as the real exam', kind: 'exam' },
     { id: 'conn-cbt', date: '2027-02-10', title: 'CBT connection test', detail: 'Device, network, login', kind: 'admin', action: 'Do the CBT connection test' },
     { id: 'cbt', date: s.examDate, title: 'CBT UKNPDPD', detail: `Starts ${s.examTime || '07:00'}`, kind: 'exam' },
-    { id: 'conn-osce', date: '2027-02-17', title: 'OSCE connection test', detail: 'Check the setup with the committee', kind: 'admin', action: 'Do the OSCE connection test' },
+    { id: 'conn-osce', date: '2027-02-17', title: 'OSCE connection test', detail: 'Check with committee', kind: 'admin', action: 'Do the OSCE connection test' },
     { id: 'osce', date: s.osceDate || '2027-02-20', title: 'OSCE UKNPDPD', detail: 'Held 20–22 Feb', kind: 'exam' },
     { id: 'result', date: '2027-03-31', title: 'Results announced', detail: '', kind: 'info' },
   ];
 }
 
 export const OSCE_WED = [
-  ['Anamnesis + communication', 'History-taking template, patient education scripts, prescription format'],
+  ['History taking + communication', 'History-taking template, patient education scripts, prescription format'],
   ['Physical exam', 'Cardio-pulmo, abdomen and neuro exam · say each step out loud'],
   ['ObGyn + pediatrics stations', 'Leopold, ANC, growth charts, immunisation, neonatal checks'],
   ['Procedures', 'Suturing, IV line, catheter, NGT, BLS, injections'],
@@ -199,7 +210,7 @@ function stepsFor(day, st) {
       ];
       return [
         S_('lec', lt, 'Medsense · note one fact per topic that separates it from look-alikes', L.hours, 'lecture', { lecture: L.key }),
-        S_(`q:${L.id}`, `Practice questions · ${s.short}`, '60–80 Q, about 1 min each', 1.5, 'practice', { subj: L.id }),
+        S_(`q:${L.id}`, `Practice questions · ${s.short}`, ...(day.date >= LIGHTER_FROM ? ['40–50 Q, about 1 min each', 1] : ['60–80 Q, about 1 min each', 1.5]), 'practice', { subj: L.id }),
         S_('rev', 'Review + error log', 'Every wrong or guessed answer → one-line rule · flag “rewatch” if you still don’t get it', 1, 'review'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first, then new from ${s.short}`, 0.75, 'anki'),
       ];
@@ -288,7 +299,7 @@ function stepsFor(day, st) {
     case 'osce':
       if (day.osce === 'start') return [
         S_('rest', 'Rest first', 'Sleep in, no studying this morning · the CBT is done', 0, 'other', { optional: true }),
-        S_('chk', 'Read through your OSCE checklists', 'Anamnesis, physical exam, procedures, prescriptions', 1.5, 'other'),
+        S_('chk', 'Read through your OSCE checklists', 'History taking, physical exam, procedures, prescriptions', 1.5, 'other'),
         S_('plan', 'Plan stations with your partner', 'Split the systems over the next days, book times', 0.5, 'other'),
         S_('rx', 'Prescription warm-up', 'Write 5 prescriptions from memory, check the format', 0.5, 'other'),
       ];
@@ -318,7 +329,7 @@ function targetsFor(day, st, f = 1) {
   const r = (a, b) => [Math.round((a * f) / 5) * 5, Math.round((b * f) / 5) * 5];
   let q = [0, 0];
   switch (day.type) {
-    case 'lecture': q = day.partTime ? r(15, 30) : r(60, 80); break;
+    case 'lecture': q = day.partTime ? r(15, 30) : day.date >= LIGHTER_FROM ? r(40, 50) : r(60, 80); break;
     case 'practice': if (day.mixed) { const n = Math.max(2, day.subjects.length); q = r(n * 25, n * 30); break; } q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 50, day.subjects.length * 50); break;
     case 'review': q = r(100, 120); break;
     case 'drill': q = day.afterOfficial ? r(50, 60) : day.osceWed !== undefined ? r(80, 100) : day.ramadan ? r(80, 100) : r(110, 130); break;
@@ -451,6 +462,13 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   days.filter((x) => x.type === 'drill').forEach((day, i) => { day.subjects = dpairs[i]; day.title = `Drill · ${SUBJECT[day.subjects[0]].short} + ${SUBJECT[day.subjects[1]].short}`; });
   // Weekly OSCE practice on Wednesday drill days once the material is done.
   if (st.osceDate) days.filter((x) => x.type === 'drill' && dow(x.date) === 3 && !x.afterOfficial).forEach((day, i) => { day.osceWed = i % OSCE_WED.length; });
+
+  // Plan version 3, only where the day is still an ordinary one.
+  const keep = st.keepDays || ((st.planVersion || 1) < 3 ? touchedDays(st) : []);
+  days.filter((x) => !x.locked && !keep.includes(x.date)).forEach((day) => {
+    if (day.date === MAPPING_TO && day.type === 'review' && day.date >= st.firstTO) Object.assign(day, { type: 'to', subjects: [], flex: false, title: 'Full TO + review' });
+    if (EXTRA_DRILLS[day.date] && day.type === 'to' && day.phase === 'Phase 2') Object.assign(day, { type: 'drill', subjects: EXTRA_DRILLS[day.date].slice() });
+  });
 
   const since = sinceOf(st);
   placePriority(days, tiers, since);

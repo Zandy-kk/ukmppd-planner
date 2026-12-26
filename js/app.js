@@ -1,4 +1,4 @@
-import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, studyDay, events as EVENTS } from './schedule.js';
+import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, touchedDays, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, studyDay, events as EVENTS } from './schedule.js';
 import { store } from './store.js';
 import * as S from './stats.js';
 import { createMedcards, searchTopics, subjectOf } from './medcards.js';
@@ -41,6 +41,7 @@ function streakNow() {
 
 const I = {
   check: (s = 14) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>`,
+  flag: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 22V3" fill="none"/><path d="M5 4h14l-4 5 4 5H5z"/></svg>',
   today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
@@ -356,11 +357,14 @@ function carryCard() {
   const items = S.carryOver(plan(), store.allDays(), today, materialize);
   if (!items.length) return '';
   const best = S.nextCatchUp(plan(), today);
+  const sets = items.filter((it) => it.kind === 'practice').length;
+  const join = S.combineSets(plan(), store.allDays(), today, materialize);
+  const joinHTML = join ? `<div class="joinsets"><span><b>${sets} older question set${sets > 1 ? 's' : ''}</b> can become one mixed set of ${join[today].combo.q} questions, about ${fmtH(join[today].combo.hours)}.</span><button class="btn p" data-act="combine">Combine them</button></div>` : '';
   return `<section class="card" aria-label="Carried over">
-    <div class="card-h"><span class="ttl">Carried over · ${items.length}</span><span class="meta">${best ? `Best fit: ${best === today ? 'today' : label(best)}` : ''}</span></div>
+    <div class="card-h"><span class="ttl">Carried over · ${items.length}</span><span class="meta">~${fmtH(items.reduce((n, it) => n + it.hours, 0))} in total${best ? ` · Best fit: ${best === today ? 'today' : label(best)}` : ''}</span></div>${joinHTML}
     <div class="list">${items.map((it) => `<div class="li"><button class="ck" style="margin:-4px 0 -4px -10px" data-act="carrydone" data-date="${it.date}" data-key="${esc(it.key)}" aria-label="Mark done: ${esc(it.title)}"><i></i></button>
-      <span class="grow"><b style="font-weight:600">${esc(it.title)}</b><br><span class="meta">from ${label(it.date)} · ~${fmtH(it.hours)}</span></span>
-      <button class="x" data-act="carrydrop" data-date="${it.date}" data-key="${esc(it.key)}" aria-label="Drop: ${esc(it.title)}">${I.x}</button></div>`).join('')}</div></section>`;
+      <span class="grow"><b style="font-weight:600">${esc(it.title)}</b><br><span class="meta">${it.kind === 'combo' ? `${it.q} Q from ${it.count} older sets` : `from ${label(it.date)}`} · ~${fmtH(it.hours)}</span></span>
+      ${it.kind === 'combo' ? `<button class="btn sm" data-act="uncombine" data-date="${it.date}">Undo</button>` : ''}<button class="x" data-act="carrydrop" data-date="${it.date}" data-key="${esc(it.key)}" aria-label="Drop: ${esc(it.title)}">${I.x}</button></div>`).join('')}</div></section>`;
 }
 
 function recapCard(date) {
@@ -466,7 +470,7 @@ function missForm(day) {
   const radios = choices.map((id) => `<label class="pill r"><input type="radio" name="subj" value="${id}" ${subj === id ? 'checked' : ''}><span>${esc(short(id))}</span></label>`).join('')
     + (choices.length ? `<label class="pill r"><input type="radio" name="subj" value="__other" ${other ? 'checked' : ''}><span>Other</span></label>` : '<input type="hidden" name="subj" value="__other">');
   return `<form class="logform missform" data-sheet="1" data-date="${day.date}" data-other="${other || !choices.length ? '1' : '0'}" autocomplete="off">
-    <div class="f"><label for="m-note">What to review (one line)</label><input id="m-note" name="note" enterkeyhint="done" placeholder="e.g. Kriteria endocarditis (Duke)" maxlength="200"></div>
+    <div class="f"><label for="m-note">What to review (one line)</label><input id="m-note" name="note" enterkeyhint="done" placeholder="e.g. Duke criteria for endocarditis" maxlength="200"></div>
     <div class="f"><span class="flabel">Subject</span>${choices.length ? `<div class="pills">${radios}</div>` : radios}
       <select class="only-other" name="subjOther" aria-label="Which subject"><option value="">No subject / mixed</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${m.subjOther === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
     <div class="row miss-row"><div class="f"><label for="m-cat">Why you missed it</label><select id="m-cat" name="cat">${CATEGORIES.map((c) => `<option ${(m.cat || CATEGORIES[0]) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
@@ -527,23 +531,24 @@ function urgentLines() {
   const ev = urgentEvents(); if (!ev.length) return '';
   return `<div class="evlines">${ev.map((e) => `<div class="evl admin due"><span><b>${esc(e.action)}</b> · ${esc(e.id === 'reg-open' ? e.detail : `${e.title}, ${whenText(e.date).toLowerCase()}`)}</span><button class="btn sm" data-act="evdone" data-id="${e.id}">Mark done</button></div>`).join('')}</div>`;
 }
-function eventItem(e) {
+// inCalendar: the month is right beside it, so the date and the detail are enough.
+function eventItem(e, inCalendar = false) {
   const today = todayStr(); const done = settings().eventsDone || {};
   return `<li class="ev-i ${e.kind} ${done[e.id] ? 'done' : ''} ${e.date < today ? 'past' : ''}">
       <span class="ev-d"><b>${parse(e.date).getUTCDate()}</b>${label(e.date).split(' ')[2]}</span>
-      <span class="ev-t"><b>${esc(e.title)}</b><span>${esc(whenText(e.date))}${e.detail ? ' · ' + esc(e.detail) : ''}</span></span>
+      <span class="ev-t"><b>${esc(e.title)}</b><span>${inCalendar && e.detail ? esc(e.detail) : `${esc(whenText(e.date))}${e.detail ? ' · ' + esc(e.detail) : ''}`}</span></span>
       ${e.action ? (done[e.id] ? `<button class="ev-x on" data-act="evdone" data-id="${e.id}" aria-label="Undo: ${esc(e.action)}">${I.check(14)}</button>` : `<button class="ev-x" data-act="evdone" data-id="${e.id}" aria-label="Mark done: ${esc(e.action)}"></button>`) : ''}</li>`;
 }
 // All official dates, on the Calendar page next to the last month.
 function datesCard() {
-  return `<section class="card datescard" aria-label="Key dates"><span class="ttl">Key dates</span><ul class="ev-list">${EVENTS(settings()).map(eventItem).join('')}</ul></section>`;
+  return `<section class="card datescard" aria-label="Key dates"><span class="ttl">Key dates</span><ul class="ev-list">${EVENTS(settings()).map((e) => eventItem(e, true)).join('')}</ul></section>`;
 }
 function eventsCard() {
   const today = todayStr(); const all = EVENTS(settings());
   const shown = new Set(urgentEvents().map((e) => e.id));
   const list = all.filter((e) => e.date > today && !shown.has(e.id)).slice(0, 6);
   if (!list.length) return '';
-  const body = `<ul class="ev-list">${list.map(eventItem).join('')}</ul>`;
+  const body = `<ul class="ev-list">${list.map((e) => eventItem(e)).join('')}</ul>`;
   return `<section class="card" aria-label="Dates and deadlines" id="events"><div class="card-h"><span class="ttl">Coming up</span><a class="more-link" href="#cal">Calendar →</a></div>${body}</section>`;
 }
 
@@ -648,25 +653,33 @@ function weekCard(date, live) {
   return `<section class="card" aria-label="This week"><div class="card-h"><span class="ttl">This week</span><span class="meta">${label(ws)} – ${label(addDays(ws, 6))}</span></div>${goalsHTML(live ? today : date)}<div class="wlist">${rows}</div></section>`;
 }
 
-function monthCard(date) {
+// One month as a grid of days, the same on Today and on the Calendar page. sel = the day being looked at.
+function monthGrid(m, sel = '') {
   const P = plan(); const logs = store.allDays(); const today = todayStr();
-  const m = date.slice(0, 7); const [y, mo] = m.split('-').map(Number);
+  const [y, mo] = m.split('-').map(Number);
   const firstDow = (parse(`${m}-01`).getUTCDay() + 6) % 7;
   const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  let cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span class="mh">${d}</span>`).join('');
-  for (let i = 0; i < firstDow; i++) cells += '<span></span>';
   const counts = {};
+  let cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dh">${d}</div>`).join('');
+  for (let i = 0; i < firstDow; i++) cells += '<div></div>';
   for (let n = 1; n <= dim; n++) {
-    const dt = `${m}-${pad(n)}`; const pd = P.find((x) => x.date === dt);
-    if (!pd) { cells += `<span class="mc out">${n}</span>`; continue; }
-    const d = materialize(pd, logs[dt]); counts[d.type] = (counts[d.type] || 0) + 1;
-    const lg = logs[dt]; const ok = lg && lg.done && Object.values(lg.done).some(Boolean);
-    const ev = eventsOn(dt);
-    cells += `<a class="mc t-${d.type} ${d.official ? 'official' : ''} ${ev.length ? 'has-ev' : ''} ${dt === today ? 'today' : ''} ${dt === date ? 'sel' : ''}" href="#day/${dt}" aria-label="${label(dt)}: ${esc(d.title)}${ev.map((e) => ' · ' + esc(e.title)).join('')}">${n}${ok ? '<i></i>' : ''}</a>`;
+    const date = `${m}-${pad(n)}`; const pd = P.find((x) => x.date === date);
+    if (!pd) { cells += `<div class="cell out"><span class="n">${n}</span></div>`; continue; }
+    const lg = logs[date] || {}; const d = materialize(pd, lg); counts[d.type] = (counts[d.type] || 0) + 1;
+    const req = S.required(d); const did = req.filter((s) => S.isDone(lg, s.key)).length;
+    const state = !did ? '' : did === req.length ? 'all steps done' : `${did} of ${req.length} steps done`;
+    const mark = !did ? '' : did === req.length ? `<span class="ok">${I.check(12)}</span>` : `<span class="some">${did}/${req.length}</span>`;
+    const ev = eventsOn(date);
+    const flag = ev.length ? `<span class="ev" title="${esc(ev.map((e) => e.title).join(' · '))}">${I.flag}</span>` : '';
+    cells += `<a class="cell t-${d.type} ${d.official ? 'official' : ''} ${date === today ? 'today' : ''} ${date < today ? 'past' : ''} ${date === sel && date !== today ? 'sel' : ''}" href="#day/${date}" aria-label="${label(date)}: ${esc(d.title)}${state ? ' · ' + state : ''}${ev.map((e) => ' · ' + esc(e.title)).join('')}"><span class="n">${n}<span class="marks" aria-hidden="true">${mark}${flag}</span></span><span class="c">${dayCode(d)}</span>${d.moved || d.mode ? '<span class="mv" aria-hidden="true">↔</span>' : ''}</a>`;
   }
+  return { html: `<div class="cal" style="--weeks:${Math.ceil((firstDow + dim) / 7)}">${cells}</div>`, counts };
+}
+function monthCard(date) {
+  const m = date.slice(0, 7); const { html, counts } = monthGrid(m, date);
   const sum = [['lecture', 'lecture'], ['practice', 'practice'], ['review', 'review'], ['to', 'TO'], ['drill', 'drill'], ['taper', 'taper'], ['osce', 'OSCE prep']].filter(([k]) => counts[k]).map(([k, l]) => `${counts[k]} ${l}`).join(' · ');
-  return `<section class="card" aria-label="This month"><div class="card-h"><span class="ttl">${monthName(mo - 1)}</span><a class="more-link" href="#cal">Full calendar →</a></div>
-    <div class="mini-cal">${cells}</div><div class="meta">${sum}</div></section>`;
+  return `<section class="card" aria-label="This month"><div class="card-h"><span class="ttl">${monthName(+m.slice(5) - 1)}</span><a class="more-link" href="#cal">Full calendar →</a></div>
+    ${html}<div class="meta">${sum}</div></section>`;
 }
 
 // ---------- daily recall ----------
@@ -810,8 +823,12 @@ function changeDayCard(day, live) {
           <button class="btn p" data-act="mode" data-date="${day.date}" data-v="questions" data-subj="${pick}" style="align-self:flex-start">Do ${esc(SUBJECT[pick].short)} today</button>`;
       }
     }
-    const anyHTML = `<div class="anysubj"><label class="flabel" for="any-${day.date}">Or study any subject today</label>
-      <select id="any-${day.date}" class="f-sel" data-in="anysubj"><option value="">Pick a subject…</option>${SUBJECTS.filter((x) => !mine.has(x.id)).map((x) => `<option value="${x.id}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${what}</div>`;
+    const others = SUBJECTS.filter((x) => !mine.has(x.id));
+    // With no day to swap with, picking a subject is the only choice here, so all of them are shown at once.
+    const anyHTML = !scored.length ? `<div class="anysubj"><span class="flabel" id="any-l">Study another subject ${live ? 'today' : 'on this day'}</span>
+      <div class="pills" role="radiogroup" aria-labelledby="any-l">${others.map((x) => `<label class="pill r"><input type="radio" name="any" value="${x.id}" data-in="anysubj" ${pick === x.id ? 'checked' : ''}><span>${esc(x.short)}</span></label>`).join('')}</div>${what}</div>`
+      : `<div class="anysubj"><label class="flabel" for="any-${day.date}">Or study any subject ${live ? 'today' : 'on this day'}</label>
+      <select id="any-${day.date}" class="f-sel" data-in="anysubj"><option value="">Pick a subject…</option>${others.map((x) => `<option value="${x.id}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${what}</div>`;
     swapHTML = (scored.length ? `<div class="choices">${scored.slice(0, 3).map(btn).join('')}</div><p class="meta" style="margin:0">${esc(dayName(day))} takes that day instead, then it’s locked there.</p>` : '') + anyHTML;
   }
   const prevTO = [1, 2].every((i) => { const d = dayOf(addDays(day.date, -i)); return d && d.type === 'to'; });
@@ -839,28 +856,12 @@ function viewAfter() {
 
 // ---------- Calendar ----------
 function viewCalendar() {
-  const P = plan(); const logs = store.allDays(); const today = todayStr();
+  const P = plan();
   const months = [...new Set(P.map((d) => d.date.slice(0, 7)))];
-  const body = months.map((m) => {
-    const [y, mo] = m.split('-').map(Number);
-    const firstDow = (parse(`${m}-01`).getUTCDay() + 6) % 7;
-    const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-    let cells = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<div class="dh">${d}</div>`).join('');
-    for (let i = 0; i < firstDow; i++) cells += '<div class="cell empty"></div>';
-    const planEnd = addDays(weekStart(P[P.length - 1].date), 6); // no empty weeks after the plan
-    for (let n = 1; n <= dim && `${m}-${pad(n)}` <= planEnd; n++) {
-      const date = `${m}-${pad(n)}`; const pd = P.find((x) => x.date === date);
-      if (!pd) { cells += `<div class="cell empty"><span class="n">${n}</span></div>`; continue; }
-      const lg = logs[date] || {}; const d = materialize(pd, lg);
-      const ok = lg.done && Object.values(lg.done).some(Boolean);
-      const ev = eventsOn(date);
-      cells += `<a class="cell t-${d.type} ${d.official ? 'official' : ''} ${date === today ? 'today' : ''} ${date < today ? 'past' : ''}" href="#day/${date}" aria-label="${label(date)}: ${esc(d.title)}${ev.map((e) => ' · ' + esc(e.title)).join('')}">${ev.length ? `<span class="ev" title="${esc(ev.map((e) => e.title).join(' · '))}" aria-hidden="true"></span>` : ''}<span class="n">${n}</span><span class="c">${dayCode(d)}</span>${ok ? '<span class="ok" aria-hidden="true"></span>' : ''}${d.moved || d.mode ? '<span class="mv" aria-hidden="true">↔</span>' : ''}</a>`;
-    }
-    return `<section class="card"><span class="ttl">${monthName(mo - 1)} ${y}</span><div class="cal">${cells}</div></section>`;
-  }).join('');
+  const body = months.map((m) => `<section class="card"><span class="ttl">${monthName(+m.slice(5) - 1)} ${m.slice(0, 4)}</span>${monthGrid(m).html}</section>`).join('');
   const c = P.reduce((a, d) => { a[d.type] = (a[d.type] || 0) + 1; return a; }, {});
   const lg = (cls, txt) => `<span class="chip"><span class="sw ${cls}"></span>${txt}</span>`;
-  const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}${c.osce ? lg('t-osce', `OSCE prep ${c.osce}`) : ''}<span class="chip"><span class="evk" aria-hidden="true"></span>Deadline / event</span><span class="chip"><span class="dot"></span>Logged</span></div>`;
+  const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}${c.osce ? lg('t-osce', `OSCE prep ${c.osce}`) : ''}<span class="chip"><span class="evk" aria-hidden="true">${I.flag}</span>Deadline / event</span><span class="chip"><span class="okk" aria-hidden="true">${I.check(12)}</span>All steps done</span></div>`;
   return `<section class="hero"><div><div class="eyebrow">Calendar</div><h1 class="h1">${P.length} days</h1><div class="meta" style="margin-bottom:12px">${label(P[0].date, { long: true })} → ${label(P[P.length - 1].date, { long: true })}</div>${legend}</div></section><div class="months">${body}${datesCard()}</div>`;
 }
 
@@ -935,7 +936,7 @@ function viewErrors() {
   const list = all.filter((e) => (!f.open || !e.closed) && (!f.rewatch || e.rewatch) && (!f.subj || e.subj === f.subj));
   const open = all.filter((e) => !e.closed).length, rw = all.filter((e) => e.rewatch && !e.closed).length;
   const form = `<section class="card misscard" aria-label="Log a miss"><span class="ttl">Log a miss</span>${topicSearch(todayStr())}${typedNote(`<div class="typedform">
-    <div class="f"><label for="err-note">What to review (one line)</label><input id="err-note" data-in="errNote" value="${esc(d.note || '')}" placeholder="e.g. Kriteria endocarditis (Duke)"></div>
+    <div class="f"><label for="err-note">What to review (one line)</label><input id="err-note" data-in="errNote" value="${esc(d.note || '')}" placeholder="e.g. Duke criteria for endocarditis"></div>
     <div class="row"><div class="f"><label for="err-subj">Subject</label><select id="err-subj" data-in="errSubj"><option value="">—</option>${SUBJECTS.map((s) => `<option value="${s.id}" ${d.subj === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
     <div class="f"><label for="err-cat">Category</label><select id="err-cat" data-in="errCat">${CATEGORIES.map((c) => `<option ${d.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
     <button class="flag ${d.rewatch ? 'on' : ''}" style="align-self:flex-start;min-height:36px" data-act="errdraftrw" aria-pressed="${!!d.rewatch}">${d.rewatch ? '✓ ' : ''}Rewatch this concept</button>
@@ -1142,6 +1143,11 @@ $app.addEventListener('click', async (ev) => {
       writeDay(date, patch); toast('Marked done.'); break;
     }
     case 'carrydrop': { const log = store.day(date); writeDay(date, { dropped: { ...(log.dropped || {}), [el.dataset.key]: true } }); toast('Dropped from carry-over.'); break; }
+    case 'combine': {
+      const days = S.combineSets(plan(), store.allDays(), todayStr(), materialize); if (!days) break;
+      Object.entries(days).forEach(([d, patch]) => writeDay(d, patch)); toast('Combined into one mixed set.'); break;
+    }
+    case 'uncombine': Object.entries(S.combineSets.undo(store.allDays(), date)).forEach(([d, patch]) => writeDay(d, patch)); toast('The separate sets are back.'); break;
     case 'energy': { const v = +el.dataset.v; writeDay(date, { energy: +store.day(date).energy === v ? null : v }); break; }
     case 'logfor': {
       const pref = { kind: el.dataset.kind, subj: el.dataset.subj || undefined };
@@ -1214,8 +1220,8 @@ $app.addEventListener('click', async (ev) => {
       break;
     }
     case 'ovtype': { const ov = { ...(st.overrides || {}) }; ov[date] = { type: el.dataset.v }; store.updateSettings({ overrides: ov }); toast('Day changed.'); break; }
-    case 'ovreset': { const ov = { ...(st.overrides || {}) }; delete ov[date]; store.updateSettings({ overrides: ov }); break; }
-    case 'clearov': store.updateSettings({ overrides: {} }); toast('Day changes undone.'); break;
+    case 'ovreset': { const ov = { ...(st.overrides || {}) }; delete ov[date]; store.updateSettings({ overrides: ov, keepDays: (st.keepDays || []).filter((d) => d !== date) }); break; }
+    case 'clearov': store.updateSettings({ overrides: {}, keepDays: (st.keepDays || []).filter((d) => !(st.overrides || {})[d]) }); toast('Day changes undone.'); break;
     case 'recall': {
       const e = store.errors().find((x) => x.id === el.dataset.id);
       if (e) { store.updateError(e.id, { rc: S.recallNext(e.rc, el.dataset.ok === '1', todayStr()) }); }
@@ -1270,7 +1276,11 @@ $app.addEventListener('change', async (ev) => {
   if (k === 'themeset') { setTheme(el.value); return; }
   if (k === 'modesubj') { ui.modeSubj = el.value; el.blur(); return; }
   if (k && k.startsWith('ee-')) { (ui.editVals || (ui.editVals = {}))[k.slice(3)] = el.value; return; }
-  if (k === 'anysubj') { ui.anySubj = el.value || null; el.blur(); render(); return; }
+  if (k === 'anysubj') {
+    ui.anySubj = el.value || null; el.blur(); render();
+    const on = el.type === 'radio' && $app.querySelector('.anysubj input:checked'); if (on) on.focus({ preventScroll: true }); // arrow keys go on from here
+    return;
+  }
   if (k === 'anki') { writeDay(date, { anki: intOrNull(el.value) }); el.blur(); }
   else if (k === 'backlog') { writeDay(date, { backlog: intOrNull(el.value) }); el.blur(); }
   else if (k === 'errSubj') ui.errDraft.subj = el.value;
@@ -1369,12 +1379,21 @@ function focusSheet() { setTimeout(() => { const i = document.querySelector('.sh
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ui.sheet) { ui.sheet = null; render(); } });
 
 window.addEventListener('hashchange', () => { window.scrollTo(0, 0); ui.sheet = null; render(); });
-// One-time move to the final UKNPDPD timeline (CBT 14 Feb 07:00, OSCE 20 Feb), after the cloud copy is in.
+// One-time plan updates, after the cloud copy is in.
 function migrate() {
   if (!store.ready || migrating) return;
-  const cur = store.settings();
-  if ((cur.planVersion || 1) >= PLAN_VERSION) return;
+  if ((store.settings().planVersion || 1) >= PLAN_VERSION) return;
   migrating = true;
+  if ((store.settings().planVersion || 1) < 2) toFinalTimeline();
+  // Version 3: five TO days become drill days and the first TO is on 2 Jan. Days you changed yourself stay yours.
+  const keepDays = touchedDays(store.settings());
+  store.updateSettings({ keepDays, planVersion: PLAN_VERSION });
+  migrating = false;
+  setTimeout(() => toast(`Plan updated: first TO on Sat 2 Jan, and every subject now has a practice day in January or February.${keepDays.length ? ` The ${keepDays.length > 1 ? `${keepDays.length} days` : 'day'} you changed yourself stayed the same.` : ''}`), 400);
+}
+// Version 2: the final UKNPDPD timeline (CBT 14 Feb 07:00, OSCE 20 Feb).
+function toFinalTimeline() {
+  const cur = store.settings();
   // Keep your swaps, day changes and overrides only where the day itself is unchanged by the new dates.
   const bare = { ...cur, swaps: [], modes: {}, overrides: {} };
   const oldP = buildPlan({ ...DEFAULT_SETTINGS, fullTimeStart: '2026-12-25', materialEnd: '2027-01-17', examDate: '2027-02-28', examTime: '08:00', officialTO: '', osceDate: '', firstTO: '2026-01-01', ...bare });
@@ -1385,10 +1404,7 @@ function migrate() {
   const swaps = (cur.swaps || []).filter((x) => same(x.a) && same(x.b));
   const modes = Object.fromEntries(Object.entries(cur.modes || {}).filter(([dt]) => same(dt)));
   const overrides = Object.fromEntries(Object.entries(cur.overrides || {}).filter(([dt]) => same(dt)));
-  const dropped = (cur.swaps || []).length - swaps.length + Object.keys(cur.modes || {}).length - Object.keys(modes).length + Object.keys(cur.overrides || {}).length - Object.keys(overrides).length;
   store.updateSettings({ ...TIMELINE_V2, swaps, modes, overrides });
-  migrating = false;
-  setTimeout(() => toast(`Plan updated to the final timeline: CBT Sun 14 Feb, 07:00.${dropped ? ` ${dropped} day change${dropped > 1 ? 's' : ''} no longer fit and ${dropped > 1 ? 'were' : 'was'} reset.` : ''}`), 400);
 }
 let migrating = false;
 store.subscribe(() => { migrate(); render(); mc.queue(); });
