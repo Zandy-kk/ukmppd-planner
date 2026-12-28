@@ -212,11 +212,13 @@ function render() {
 // The choice is kept while the same cards are on screen, so nothing jumps when you tick something.
 function balanceDay() {
   const grid = $app.querySelector('.grid.day'); if (!grid || window.innerWidth < 820) return;
-  const [main, side] = grid.children;
+  const [main, side] = grid.children; if (!side) return;
   // A long list of carried-over steps would stretch everything beside it: it gets the full width below instead.
   const carry = main.querySelector('[aria-label="Carried over"]');
   if (carry && carry.querySelectorAll('.li').length > 6) { carry.classList.add('wide'); grid.append(carry); }
-  const loose = [...main.querySelectorAll(':scope > .card:not(.plan)'), ...side.querySelectorAll(':scope > .sugg')];
+  // Cards and energy may sit under a short plan, so three steps never have to fill the height of two cards.
+  const checkin = side.querySelector('#logcard') && side.querySelector(':scope > .ckcard');
+  const loose = [...main.querySelectorAll(':scope > .card:not(.plan)'), ...side.querySelectorAll(':scope > .sugg'), ...(checkin ? [checkin] : [])];
   if (!loose.length || !main.querySelector('.plan')) return;
   const key = [location.hash, todayStr(), window.innerWidth, ...loose.map((c) => c.getAttribute('aria-label'))].join('|');
   if (!ui.balance || ui.balance.key !== key) {
@@ -228,13 +230,15 @@ function balanceDay() {
     const a = base(main), b = base(side); let best = null;
     for (let m = 0; m < 2 ** loose.length; m++) {
       const L = loose.reduce((n, c, i) => n + (m >> i & 1 ? 0 : inMain[i]), a), R = loose.reduce((n, c, i) => n + (m >> i & 1 ? inSide[i] : 0), b);
-      const cost = Math.abs(L - R); // whichever split needs the least stretching
-      if (!best || cost < best.cost) best = { m, cost };
+      const cost = Math.abs(L - R) + (checkin && !(m >> (loose.length - 1) & 1) ? 80 : 0); // the least stretching; check-in only moves when it really helps
+      if (!best || cost < best.cost) best = { m, cost, gap: R - L };
     }
-    ui.balance = { key, m: best.m };
+    // Rows may take up a little spare height each. More than that looks empty, so then the plan keeps its own size.
+    ui.balance = { key, m: best.m, tight: best.gap > 28 * main.querySelectorAll('.plan .step').length, sideTight: best.gap < -60 };
     grid.style.alignItems = ''; main.classList.remove('measure'); side.classList.remove('measure');
   }
   loose.forEach((c, i) => (ui.balance.m >> i & 1 ? side : main).append(c));
+  main.classList.toggle('tight', ui.balance.tight); side.classList.toggle('tight', ui.balance.sideTight);
 }
 let resizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if ($app.querySelector('.grid.day')) render(); }, 150); });
@@ -248,7 +252,7 @@ function tierSelect(id, withName = false) {
 }
 const tierChip = (id) => { const t = tierOf(id, settings().tiers); return `<span class="chip ${t}"><i></i>${TIERS[t]}</span>`; };
 const accCls = (a) => (a === null || a === undefined ? '' : a >= 85 ? 'good' : a >= 70 ? 'warnc' : 'bad');
-const typeDot = (d) => ({ lecture: 'var(--rose)', practice: 'var(--str-dot)', review: 'var(--accent)', to: 'var(--ebony)', drill: 'var(--str-dot)', qonly: 'var(--str-dot)', catchup: 'var(--coffee)', light: 'var(--line2)', taper: 'var(--accent)', eve: 'var(--accent)', exam: 'var(--coffee)', osce: 'var(--plum)', osceexam: 'var(--coffee)' }[d.type]);
+const typeDot = (d) => ({ lecture: 'var(--rose)', practice: 'var(--str-dot)', review: 'var(--accent)', to: 'var(--ebony)', drill: 'var(--str-dot)', qonly: 'var(--str-dot)', catchup: 'var(--coffee)', light: 'var(--line2)', taper: 'var(--accent)', eve: 'var(--accent)', exam: 'var(--coffee)', osce: 'var(--plum)', osceexam: 'var(--coffee)', kompre: 'var(--plum)', kompreexam: 'var(--coffee)' }[d.type]);
 const short = (id) => (SUBJECT[id] ? SUBJECT[id].short : id);
 const code = (id) => (SUBJECT[id] ? SUBJECT[id].code : id);
 function dayCode(d) {
@@ -259,6 +263,8 @@ function dayCode(d) {
     case 'to': return d.official ? 'TO<br>official' : 'TO';
     case 'osce': return d.osce === 'mock' ? 'OSCE<br>mock' : 'OSCE<br>prep';
     case 'osceexam': return 'OSCE';
+    case 'kompre': return 'Kompre<br>prep';
+    case 'kompreexam': return 'Kompre';
     case 'qonly': return `Q · ${esc((d.subjects || []).map(code).join('+'))}`;
     case 'catchup': return 'Catch-up';
     case 'light': return 'Light';
@@ -290,7 +296,7 @@ function viewDay(date, isToday) {
     : day.type === 'catchup' ? 'Catch-up day'
     : day.type === 'to' ? (day.official ? 'Try Out CBT · official' : 'Full try-out') : day.type === 'light' ? 'Light day' : day.type === 'taper' ? (day.subjects[0] ? `Taper · ${short(day.subjects[0])}` : 'Taper · mixed') : day.type === 'eve' ? 'CBT eve'
     : day.type === 'osce' ? (day.osce === 'start' ? 'OSCE prep · start' : day.osce === 'mock' ? 'Mock OSCE' : 'OSCE stations')
-    : day.type === 'osceexam' ? 'OSCE day' : 'CBT day');
+    : day.type === 'osceexam' ? 'OSCE day' : day.type === 'kompre' ? `Kompre practice · day ${day.kompre}` : day.type === 'kompreexam' ? 'Kompre day' : 'CBT day');
   const uniq = [...new Set(day.subjects || [])];
   const tiers = uniq.map((id) => tierSelect(id, uniq.length > 1)).join('');
   const chips = `${tiers}<span class="chip">${TYPE_LABEL[day.type]}</span>${day.ramadan ? '<span class="chip">Ramadan</span>' : ''}${day.partTime ? '<span class="chip">After 15:00</span>' : ''}`;
@@ -305,10 +311,11 @@ function viewDay(date, isToday) {
   const main = planCard(day, log, live) + (day.type === 'light' ? recapCard(date) : '') + (live ? carryCard() + recallCard() : '');
   const realToday = freeDay(todayStr());
   const logArea = preview ? logCard(realToday, store.day(realToday.date), `Log for today · ${label(realToday.date)}`) + missCard(realToday) + checkinCard(realToday, store.day(realToday.date))
-    : ['exam', 'osceexam'].includes(day.type) ? '' : day.type === 'osce' ? checkinCard(day, log) : logCard(day, log) + (live ? missCard(day) : '') + checkinCard(day, log);
-  const side = logArea + (live ? suggestionCards() : '');
+    : ['exam', 'osceexam'].includes(day.type) ? '' : ['osce', 'kompreexam'].includes(day.type) ? checkinCard(day, log) : logCard(day, log) + (live ? missCard(day) : '') + checkinCard(day, log);
+  // Nothing to log on a day that hasn't come yet: its plan gets the whole width.
+  const side = !preview && date > todayStr() ? '' : logArea + (live ? suggestionCards() : '');
   const over = weekCard(date, live) + monthCard(date) + (live ? eventsCard() : '');
-  return `${hero}${banner}<div class="grid day"><div class="col">${main}</div><aside class="col" aria-label="Log today">${side}</aside></div>${preview ? '' : changeDayCard(day, live)}
+  return `${hero}${banner}<div class="grid day ${side ? '' : 'solo'}"><div class="col">${main}</div>${side ? `<aside class="col" aria-label="Log today">${side}</aside>` : ''}</div>${preview ? '' : changeDayCard(day, live)}
     ${journeyCard(live ? todayStr() : date)}<div class="overview">${over}</div>`;
 }
 
@@ -344,10 +351,10 @@ function planCard(day, log, live) {
     return `<div class="step ${done ? 'done' : ''} ${s.key === nowKey ? 'now' : ''}">
       <button class="ck" data-act="step" data-date="${day.date}" data-key="${esc(s.key)}" aria-pressed="${done}" aria-label="${done ? 'Mark not done' : 'Mark done'}: ${esc(s.title)}"><i>${done ? I.check() : ''}</i></button>
       <div><div class="st">${esc(s.title)}${s.optional ? '<span class="opt">optional</span>' : ''}</div><div class="sd">${esc(s.detail)}</div>${extra}</div>${acts}
-      <span class="dur">${cards ? `${cards.done} of ${cards.goal}` : s.kind === 'anki' && day.targets.anki ? day.targets.anki + ' cards' : '~' + fmtH(s.hours)}</span></div>`;
+      ${cards || s.hours ? `<span class="dur">${cards ? `${cards.done} of ${cards.goal}` : s.kind === 'anki' && day.targets.anki ? day.targets.anki + ' cards' : '~' + fmtH(s.hours)}</span>` : ''}</div>`;
   }).join('');
   return `<section class="card plan" aria-label="Today's plan">
-    <div class="card-h"><span class="ttl">${live ? "Today's plan" : 'Plan'}</span><span class="meta">${doneReq} of ${req.length} done · ${fmtH(h)} of ~${fmtH(day.hours)}</span></div>
+    <div class="card-h"><span class="ttl">${live ? "Today's plan" : 'Plan'}</span><span class="meta">${doneReq} of ${req.length} done${day.hours ? ` · ${fmtH(h)} of ~${fmtH(day.hours)}` : ''}</span></div>
     <div class="bar" aria-hidden="true"><i style="width:${pctDone}%"></i></div>${eventLines(day.date)}${live ? urgentLines() : ''}
     <div class="steps">${rows}</div></section>`;
 }
@@ -593,7 +600,7 @@ function journeyCard(ref) {
   const firstOf = (f) => P.findIndex(f);
   const segs = [
     { name: 'Lectures', from: 0, cls: 'j-lec' },
-    { name: 'Review', from: firstOf((d) => d.type === 'review'), cls: 'j-rev' },
+    { name: 'Kompre + review', from: firstOf((d) => d.type === 'kompre' || d.type === 'review'), cls: 'j-rev' },
     { name: 'Practice', from: firstOf((d) => d.phase === 'Phase 2'), cls: 'j-pra' },
     { name: 'Taper', from: firstOf((d) => d.phase === 'Taper'), cls: 'j-tap' },
     { name: 'OSCE', from: firstOf((d) => d.phase === 'OSCE'), cls: 'j-osce' },
@@ -637,6 +644,7 @@ function weekCard(date, live) {
     let stat;
     if (d.type === 'exam') stat = '<span class="ws ex">CBT</span>';
     else if (d.type === 'osceexam') stat = '<span class="ws ex">OSCE</span>';
+    else if (d.type === 'kompreexam') stat = '<span class="ws ex">Kompre</span>';
     else if (dt < today) stat = n === req.length && req.length ? `<span class="ws ok">${I.check(12)}</span>` : n ? `<span class="ws part">${n}/${req.length}</span>` : '<span class="ws miss">—</span>';
     else if (dt === today) stat = `<span class="ws now">${n ? n + '/' + req.length : 'Today'}</span>`;
     else stat = `<span class="ws fut">${d.hours ? '~' + fmtH(d.hours).replace(' 0 m', '') : ''}</span>`;
@@ -645,7 +653,7 @@ function weekCard(date, live) {
       : d.type === 'review' || d.type === 'drill' ? `${code(d.subjects[0])} + ${code(d.subjects[1])}${d.osceWed !== undefined ? ' + OSCE' : ''}`
       : d.type === 'practice' ? d.subjects.map(code).join(', ') || 'Catch-up'
       : d.type === 'taper' ? (d.subjects[0] ? code(d.subjects[0]) : 'Mixed')
-      : d.type === 'to' && d.official ? 'official' : d.type === 'osce' ? (d.osce === 'mock' ? 'mock' : d.osce === 'start' ? 'start' : 'stations') : '';
+      : d.type === 'to' && d.official ? 'official' : d.type === 'osce' ? (d.osce === 'mock' ? 'mock' : d.osce === 'start' ? 'start' : 'stations') : d.type === 'kompre' ? `day ${d.kompre} of 3` : '';
     return `<a class="wrow ${dt === date ? 'sel' : ''} ${dt === today ? 'today' : ''}" href="#day/${dt}">
       <span class="wd2"><b>${dl[0]}</b>${dl[1]}</span>
       <span class="wt"><i style="background:${typeDot(d)}"></i><span><b>${TYPE_LABEL[d.type]}</b>${what ? ' · ' + esc(what) : ''}</span></span>${stat}</a>`;
@@ -677,7 +685,7 @@ function monthGrid(m, sel = '') {
 }
 function monthCard(date) {
   const m = date.slice(0, 7); const { html, counts } = monthGrid(m, date);
-  const sum = [['lecture', 'lecture'], ['practice', 'practice'], ['review', 'review'], ['to', 'TO'], ['drill', 'drill'], ['taper', 'taper'], ['osce', 'OSCE prep']].filter(([k]) => counts[k]).map(([k, l]) => `${counts[k]} ${l}`).join(' · ');
+  const sum = [['lecture', 'lecture'], ['practice', 'practice'], ['review', 'review'], ['to', 'TO'], ['drill', 'drill'], ['kompre', 'Kompre prep'], ['taper', 'taper'], ['osce', 'OSCE prep']].filter(([k]) => counts[k]).map(([k, l]) => `${counts[k]} ${l}`).join(' · ');
   return `<section class="card" aria-label="This month"><div class="card-h"><span class="ttl">${monthName(+m.slice(5) - 1)}</span><a class="more-link" href="#cal">Full calendar →</a></div>
     ${html}<div class="meta">${sum}</div></section>`;
 }
@@ -810,25 +818,25 @@ function changeDayCard(day, live) {
     const btn = ({ o, why }) => `<button class="choice" data-act="swap" data-a="${day.date}" data-b="${o.date}"><span><b>${esc(dayName(o))}</b><em>${label(o.date)}${why.length ? ' · ' + why.join(' · ') : ''}</em></span><i>Swap</i></button>`;
     // any subject
     const mine = new Set(day.subjects || []);
-    const pick = ui.anySubj && !mine.has(ui.anySubj) ? ui.anySubj : '';
+    const pick = ui.anySubj || '';
+    const own = mine.has(pick);
     let what = '';
     if (pick) {
-      const target = opts.find((o) => (o.subjects || []).includes(pick));
+      const target = own ? null : opts.find((o) => (o.subjects || []).includes(pick));
       if (target && ['lecture', 'review', 'drill', 'practice'].includes(day.type)) {
         const far = diffDays(day.date, target.date);
         what = `<p class="note">${esc(dayName(target))} is on <b>${label(target.date)}</b>. They swap, so ${esc(dayName(day))} moves to ${label(target.date)}${far > 7 ? ` <span class="warn-inline">· that’s ${Math.round(far / 7)} week${far >= 11 ? 's' : ''} later</span>` : ''}.</p>
           <button class="btn p" data-act="swap" data-a="${day.date}" data-b="${target.date}" style="align-self:flex-start">Swap</button>`;
       } else {
-        what = `<p class="note">${target ? '' : `There’s no ${esc(SUBJECT[pick].short)} ${esc(TYPE_LABEL[day.type].toLowerCase())} left to swap with. `}Do <b>${esc(SUBJECT[pick].short)} questions</b> today instead; ${moves}.</p>
-          <button class="btn p" data-act="mode" data-date="${day.date}" data-v="questions" data-subj="${pick}" style="align-self:flex-start">Do ${esc(SUBJECT[pick].short)} today</button>`;
+        what = `<p class="note">${own ? `${esc(SUBJECT[pick].short)} is already in ${live ? 'today’s' : 'this day’s'} plan. ` : target ? '' : `There’s no ${esc(SUBJECT[pick].short)} ${esc(TYPE_LABEL[day.type].toLowerCase())} left to swap with. `}Do ${own ? 'only ' : ''}<b>${esc(SUBJECT[pick].short)} questions</b> ${live ? 'today' : 'that day'} instead; ${moves}.</p>
+          <button class="btn p" data-act="mode" data-date="${day.date}" data-v="questions" data-subj="${pick}" style="align-self:flex-start">Do ${own ? 'only ' : ''}${esc(SUBJECT[pick].short)} ${live ? 'today' : 'that day'}</button>`;
       }
     }
-    const others = SUBJECTS.filter((x) => !mine.has(x.id));
     // With no day to swap with, picking a subject is the only choice here, so all of them are shown at once.
     const anyHTML = !scored.length ? `<div class="anysubj"><span class="flabel" id="any-l">Study another subject ${live ? 'today' : 'on this day'}</span>
-      <div class="pills" role="radiogroup" aria-labelledby="any-l">${others.map((x) => `<label class="pill r"><input type="radio" name="any" value="${x.id}" data-in="anysubj" ${pick === x.id ? 'checked' : ''}><span>${esc(x.short)}</span></label>`).join('')}</div>${what}</div>`
+      <div class="pills" role="radiogroup" aria-labelledby="any-l">${SUBJECTS.map((x) => `<label class="pill r ${mine.has(x.id) ? 'mine' : ''}"><input type="radio" name="any" value="${x.id}" data-in="anysubj" ${pick === x.id ? 'checked' : ''}><span>${esc(x.short)}${mine.has(x.id) ? '<small>in plan</small>' : ''}</span></label>`).join('')}</div>${what}</div>`
       : `<div class="anysubj"><label class="flabel" for="any-${day.date}">Or study any subject ${live ? 'today' : 'on this day'}</label>
-      <select id="any-${day.date}" class="f-sel" data-in="anysubj"><option value="">Pick a subject…</option>${others.map((x) => `<option value="${x.id}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${what}</div>`;
+      <select id="any-${day.date}" class="f-sel" data-in="anysubj"><option value="">Pick a subject…</option>${SUBJECTS.map((x) => `<option value="${x.id}" ${pick === x.id ? 'selected' : ''}>${esc(x.name)}${mine.has(x.id) ? ' (in plan)' : ''}</option>`).join('')}</select>${what}</div>`;
     swapHTML = (scored.length ? `<div class="choices">${scored.slice(0, 3).map(btn).join('')}</div><p class="meta" style="margin:0">${esc(dayName(day))} takes that day instead, then it’s locked there.</p>` : '') + anyHTML;
   }
   const prevTO = [1, 2].every((i) => { const d = dayOf(addDays(day.date, -i)); return d && d.type === 'to'; });
@@ -861,7 +869,7 @@ function viewCalendar() {
   const body = months.map((m) => `<section class="card"><span class="ttl">${monthName(+m.slice(5) - 1)} ${m.slice(0, 4)}</span>${monthGrid(m).html}</section>`).join('');
   const c = P.reduce((a, d) => { a[d.type] = (a[d.type] || 0) + 1; return a; }, {});
   const lg = (cls, txt) => `<span class="chip"><span class="sw ${cls}"></span>${txt}</span>`;
-  const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}${c.osce ? lg('t-osce', `OSCE prep ${c.osce}`) : ''}<span class="chip"><span class="evk" aria-hidden="true">${I.flag}</span>Deadline / event</span><span class="chip"><span class="okk" aria-hidden="true">${I.check(12)}</span>All steps done</span></div>`;
+  const legend = `<div class="legend">${lg('t-lecture', `Lecture ${c.lecture || 0}`)}${lg('t-practice', `Practice ${c.practice || 0}`)}${lg('t-review', `Review ${c.review || 0}`)}${lg('t-to', `TO ${c.to || 0}`)}${lg('t-drill', `Drill ${c.drill || 0}`)}${lg('t-light" style="border:1px solid var(--line2)', `Light ${c.light || 0}`)}${lg('t-taper', 'Taper')}${c.kompre || c.osce ? lg('t-osce', `${[c.kompre && `Kompre ${c.kompre}`, c.osce && `OSCE ${c.osce}`].filter(Boolean).join(' + ')} prep`) : ''}<span class="chip"><span class="evk" aria-hidden="true">${I.flag}</span>Deadline / event</span><span class="chip"><span class="okk" aria-hidden="true">${I.check(12)}</span>All steps done</span></div>`;
   return `<section class="hero"><div><div class="eyebrow">Calendar</div><h1 class="h1">${P.length} days</h1><div class="meta" style="margin-bottom:12px">${label(P[0].date, { long: true })} → ${label(P[P.length - 1].date, { long: true })}</div>${legend}</div></section><div class="months">${body}${datesCard()}</div>`;
 }
 
@@ -1385,11 +1393,13 @@ function migrate() {
   if ((store.settings().planVersion || 1) >= PLAN_VERSION) return;
   migrating = true;
   if ((store.settings().planVersion || 1) < 2) toFinalTimeline();
-  // Version 3: five TO days become drill days and the first TO is on 2 Jan. Days you changed yourself stay yours.
-  const keepDays = touchedDays(store.settings());
+  // Version 3: drill days in place of TOs, first TO on 2 Jan. Version 4: Kompre week. Days you changed yourself stay yours.
+  const cur = store.settings();
+  const kept = touchedDays(cur);
+  const keepDays = [...new Set([...(cur.keepDays || []), ...kept])];
   store.updateSettings({ keepDays, planVersion: PLAN_VERSION });
   migrating = false;
-  setTimeout(() => toast(`Plan updated: first TO on Sat 2 Jan, and every subject now has a practice day in January or February.${keepDays.length ? ` The ${keepDays.length > 1 ? `${keepDays.length} days` : 'day'} you changed yourself stayed the same.` : ''}`), 400);
+  setTimeout(() => toast(`Plan updated: Kompre practice 3–5 Jan, Kompre on Wed 6 Jan.${kept.length ? ` The ${kept.length > 1 ? `${kept.length} days` : 'day'} you changed yourself stayed the same.` : ''}`), 400);
 }
 // Version 2: the final UKNPDPD timeline (CBT 14 Feb 07:00, OSCE 20 Feb).
 function toFinalTimeline() {

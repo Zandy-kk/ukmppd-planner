@@ -228,7 +228,7 @@ details summary::-webkit-details-marker { display: none; }
 .cell .marks span { display: inline-flex; }
 .cell .some { font-size: 10px; font-weight: 600; }
 .cell .ok, .okk { color: var(--mai-dot); } .t-to .ok, .t-to .some { color: var(--cd-ink); } .okk, .evk { display: inline-flex; }
-.cell .ev, .evk { color: var(--accent); } .t-to .ev { color: var(--rose); } .t-exam .ev, .t-osceexam .ev { color: var(--card); }
+.cell .ev, .evk { color: var(--accent); } .t-to .ev { color: var(--rose); } .t-exam .ev, .t-osceexam .ev, .t-kompreexam .ev, .t-kompreexam .ok { color: var(--card); }
 .cell .c { font-size: 11px; font-weight: 700; line-height: 1.2; }
 @media (max-width: 499px) { .cell { padding: 5px 3px 5px 4px; } .cell .c { font-size: 10px; letter-spacing: -0.02em; margin-right: -3px; } .cal { gap: 3px; } }
 .cell.out { background: none; border-style: dashed; }
@@ -519,6 +519,8 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .col.measure > .card { flex: none !important; }
 .plan .steps { flex: 1; }
 .plan .step { flex: 1 0 auto; }
+.col.tight { align-self: start; }
+.pill.r.mine span { border-style: dashed; } .pill.r small { margin-left: 6px; font-size: 11px; color: var(--muted); } .pill.r input:checked + span small { color: inherit; }
 .grid.day > aside > .card { flex: 1 0 auto; justify-content: space-between; }
 .grid.day > aside > .card > .logform { flex: 1; justify-content: space-between; }
 .steps { margin-bottom: -8px; }
@@ -537,6 +539,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 @media (min-width: 1100px) {
   .grid.day { grid-template-columns: minmax(0, 1fr) 356px; }
 }
+.grid.day.solo { grid-template-columns: minmax(0, 1fr); }
 /* title and countdown share the first line, the labels get the full width under them */
 @media (min-width: 760px) and (max-width: 1099px) {
   .dayhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; }
@@ -666,8 +669,8 @@ html.printview .fab, html.printview .tabbar { display: none; }
 @media (max-width: 599px) { .pp-sec h2 small { display: none; } .pp-sec h2 { font-size: 19px; } }
 
 /* ---------- Final timeline: OSCE days, official TO, deadlines ---------- */
-.t-osce { background: var(--plum-bg); border-color: var(--plum); } .t-osce .c { color: var(--plum); }
-.t-osceexam { background: var(--coffee); border-color: transparent; } .t-osceexam .c, .t-osceexam .n { color: var(--card); }
+.t-osce, .t-kompre { background: var(--plum-bg); border-color: var(--plum); } .t-osce .c, .t-kompre .c { color: var(--plum); }
+.t-osceexam, .t-kompreexam { background: var(--coffee); border-color: transparent; } .t-osceexam .c, .t-osceexam .n, .t-kompreexam .c, .t-kompreexam .n { color: var(--card); }
 .cell.official { box-shadow: inset 0 0 0 2px var(--rose); }
 .j-osce { background: var(--plum); }
 

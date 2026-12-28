@@ -32,7 +32,7 @@ test('the number of full try-outs stays the same', () => {
   for (const startDate of STARTS) {
     assert.equal(count(buildPlan({ startDate, tiers: TIER_SETS[2] }), 'to'), count(buildPlan({ startDate }), 'to'));
   }
-  assert.equal(count(buildPlan(), 'to'), 17);
+  assert.equal(count(buildPlan(), 'to'), 15);
 });
 
 test('a subject made Priority on 14 Jan gets a day after that, not one in the past', () => {

@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS = {
 // Lecture order: Priority + Strengthen in December, Maintain after Dec 25.
 const LECTURE_ORDER = ['CARD', 'HEMA', 'ENDO', 'DERM', 'GI', 'INF', 'NEPH', 'NEURO', 'OBGYN', 'PED', 'PULM', 'RHEUM', 'SURG', 'ENT', 'FOR', 'OPH', 'PSY', 'PH'];
 // Settings saved before the final timeline (Dec 2026) get these dates once.
-export const PLAN_VERSION = 3;
+export const PLAN_VERSION = 4;
 export const TIMELINE_V2 = { fullTimeStart: '2026-12-21', materialEnd: '2027-01-07', examDate: '2027-02-14', examTime: '07:00', officialTO: '2027-01-24', osceDate: '2027-02-20', osceTime: '07:00', planVersion: 2 };
 
 // Plan version 3 (26 Dec 2026). Subjects that had no day of their own after their lecture get one in place of a TO,
@@ -57,16 +57,23 @@ export const TIMELINE_V2 = { fullTimeStart: '2026-12-21', materialEnd: '2027-01-
 const MAPPING_TO = '2027-01-02';
 const EXTRA_DRILLS = { '2027-01-09': ['PULM', 'SURG'], '2027-01-16': ['ENT', 'OPH'], '2027-01-21': ['NEPH', 'PED'], '2027-01-30': ['RHEUM', 'PSY'], '2027-02-06': ['FOR', 'PH'] };
 const LIGHTER_FROM = '2026-12-28'; // full lecture days from here on ask for 40–50 questions
-// The days of that update you had already changed yourself: they keep the plan you changed (saved as settings.keepDays).
+// Plan version 4 (28 Dec 2026). Kompre UB on 6 Jan gets the three days before it. The reviews that made room come back
+// in place of two TOs: the Priority subjects and Neuro. Infectious and Nephro have their own drill days on 20 and 21 Jan.
+const KOMPRE = ['2027-01-03', '2027-01-04', '2027-01-05'];
+const KOMPRE_EXAM = '2027-01-06';
+const MOVED_REVIEWS = { '2027-01-08': ['HEMA', 'ENDO'], '2027-01-11': ['DERM', 'NEURO'] };
+// Days that an update since your version would change, but that you had already changed yourself:
+// they keep the plan you changed (saved as settings.keepDays).
 export function touchedDays(st) {
-  const ov = st.overrides || {};
-  return [MAPPING_TO, ...Object.keys(EXTRA_DRILLS)].filter((d) => (st.swaps || []).some((x) => x.a === d || x.b === d) || (st.modes || {})[d] || (ov[d] && (ov[d].type || ov[d].s1 || ov[d].s2)));
+  const ov = st.overrides || {}; const v = st.planVersion || 1;
+  return [...(v < 3 ? [MAPPING_TO, ...Object.keys(EXTRA_DRILLS)] : []), ...(v < 4 ? Object.keys(MOVED_REVIEWS) : [])].filter((d) => (st.swaps || []).some((x) => x.a === d || x.b === d) || (st.modes || {})[d] || (ov[d] && (ov[d].type || ov[d].s1 || ov[d].s2)));
 }
 
 // Official dates and admin deadlines (UKNPDPD Periode 1, Feb 2027). action = something to tick off.
 export function events(st = DEFAULT_SETTINGS) {
   const s = { ...DEFAULT_SETTINGS, ...st };
   return [
+    { id: 'kompre', date: KOMPRE_EXAM, title: 'Kompre UB', detail: 'University exam', kind: 'exam' },
     { id: 'reg-open', date: '2027-01-11', title: 'UKNPDPD registration opens', detail: 'Open 11–20 Jan', kind: 'admin', action: 'Register for UKNPDPD' },
     { id: 'to-reg', date: '2027-01-15', title: 'Last day to register for Try Out CBT', detail: 'Try Out is 24 Jan', kind: 'admin', action: 'Register for the Try Out' },
     { id: 'reg-close', date: '2027-01-20', title: 'UKNPDPD registration closes', detail: 'Invoices go out 11–20 Jan', kind: 'admin' },
@@ -194,6 +201,7 @@ function placePriority(days, tiers, since, { canTouch = () => true, notBefore = 
 // Each step: { key, title, detail, hours, kind } — kind: lecture | rewatch | practice | to | review | anki | other
 const S_ = (key, title, detail, hours, kind = 'other', extra = {}) => ({ key, title, detail, hours, kind, ...extra });
 
+// Reviewing misses and the error log is a step on TO days (and the day after the official TO) only.
 function stepsFor(day, st) {
   const nm = (id) => SUBJECT[id].name;
   const ram = day.ramadan;
@@ -211,7 +219,6 @@ function stepsFor(day, st) {
       return [
         S_('lec', lt, 'Medsense · note one fact per topic that separates it from look-alikes', L.hours, 'lecture', { lecture: L.key }),
         S_(`q:${L.id}`, `Practice questions · ${s.short}`, ...(day.date >= LIGHTER_FROM ? ['40–50 Q, about 1 min each', 1] : ['60–80 Q, about 1 min each', 1.5]), 'practice', { subj: L.id }),
-        S_('rev', 'Review + error log', 'Every wrong or guessed answer → one-line rule · flag “rewatch” if you still don’t get it', 1, 'review'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first, then new from ${s.short}`, 0.75, 'anki'),
       ];
     }
@@ -220,22 +227,19 @@ function stepsFor(day, st) {
       if (day.mixed) return [
         S_('carry', 'Clear anything carried over', 'Unfinished parts or sets from this week first', 1, 'other', { optional: true }),
         S_('mixq', 'Mixed questions · this week’s subjects', `${Math.max(2, day.subjects.length) * 25}–${Math.max(2, day.subjects.length) * 30} Q, shuffled`, Math.max(2, day.subjects.length) * 0.6, 'practice'),
-        S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', 1.25, 'review'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
       return [
         ...day.subjects.map((id) => S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, per, day.partTime ? 0.6 : 1, 'practice', { subj: id })),
-        S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', day.partTime ? 0.75 : 1.5, 'review'),
         S_('anki', 'Medcards', day.partTime ? 'Due cards' : `${st.ankiTarget} cards · due first`, day.partTime ? 0.3 : 0.75, 'anki'),
       ];
     }
     case 'review':
       return [
         ...day.subjects.flatMap((id) => [
-          S_(`rw:${id}`, `Rewatch what you’re stuck on · ${SUBJECT[id].short}`, 'Only the concepts flagged in your error log · max ~1 h', 1, 'rewatch', { subj: id }),
+          S_(`rw:${id}`, `Rewatch what you’re stuck on · ${SUBJECT[id].short}`, 'Only the parts you still find hard · max ~1 h', 1, 'rewatch', { subj: id }),
           S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, '50–60 Q', 1, 'practice', { subj: id }),
         ]),
-        S_('rev', 'Review + error log', 'Close the rewatch items you now understand', 1, 'review'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
     case 'to': {
@@ -257,43 +261,36 @@ function stepsFor(day, st) {
         S_('otrev', 'Deep review of the official TO', 'Every miss and guess → one-line rule in the error log', ram ? 2 : 2.5, 'review'),
         S_('tiers', 'Re-sort your tiers', 'Stats → move subjects to Priority / Strengthen / Maintain from the result', 0.25, 'other'),
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, '50–60 Q', 1.25, 'practice', { subj: day.subjects[0] }),
-        S_('rev', 'Review + error log', '', 1, 'review'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
       if (day.osceWed !== undefined) { const [t, dt] = OSCE_WED[day.osceWed]; return [
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, ram ? '40 Q' : '50 Q', 1, 'practice', { subj: day.subjects[0] }),
         S_(`q:${day.subjects[1]}`, `Practice questions · ${SUBJECT[day.subjects[1]].short}`, ram ? '40 Q' : '50 Q', 1, 'practice', { subj: day.subjects[1] }),
-        S_('rev', 'Review + error log', '5–10 min lookups only', 1.25, 'review'),
         S_('osce', `OSCE practice · ${t}`, `${dt} · with your partner, use a checklist`, 2, 'other'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ]; }
       return [
         S_(`q:${day.subjects[0]}`, `Practice questions · ${SUBJECT[day.subjects[0]].short}`, ram ? '40–50 Q' : '60 Q', ram ? 0.9 : 1.25, 'practice', { subj: day.subjects[0] }),
         S_(`q:${day.subjects[1]}`, `Practice questions · ${SUBJECT[day.subjects[1]].short}`, ram ? '40–50 Q' : '60 Q', ram ? 0.9 : 1.25, 'practice', { subj: day.subjects[1] }),
-        S_('rev', 'Review + error log', '5–10 min lookups only · no lecture rewatching in Phase 2', ram ? 1.25 : 2, 'review'),
-        S_('retest', 'Error-log retest', 'Cover the rule, answer from memory, close what you now know', ram ? 0.75 : 1, 'other'),
         S_('anki', 'Medcards', `${st.ankiTarget} cards · due first`, 0.75, 'anki'),
       ];
     case 'light':
       return [
         S_('recap', 'Read your weekly recap', 'Below · pick next week’s 3 repair targets', 0.25, 'other'),
         S_('carry', 'Clear anything carried over', 'Unfinished lectures or sets from this week', 1, 'other', { optional: true }),
-        S_('mix', 'Mixed questions from the error log', '20–30 Q', 0.75, 'practice'),
+        S_('mix', 'Mixed questions · weak topics', '20–30 Q', 0.75, 'practice'),
         S_('anki', 'Medcards · due cards', 'Then stop · rest is part of the plan', 0.5, 'anki'),
       ];
     case 'qonly': {
       const per = day.partTime ? '30–40 Q' : '60–80 Q';
       return [
         ...day.subjects.map((id) => S_(`q:${id}`, `Practice questions · ${SUBJECT[id].short}`, per, day.partTime ? 0.75 : 1.5, 'practice', { subj: id })),
-        S_('rev', 'Review + error log', 'One-line rule per miss · flag “rewatch” items', day.partTime ? 0.75 : 1, 'review'),
         S_('anki', 'Medcards', day.partTime ? 'Due cards' : `${st.ankiTarget} cards · due first`, day.partTime ? 0.3 : 0.75, 'anki'),
       ];
     }
     case 'taper':
       return [
         S_('q', 'Short timed set', `40–60 Q${day.subjects && day.subjects[0] ? ` · ${SUBJECT[day.subjects[0]].short}` : ' · mixed weak areas'}`, 1, 'practice', day.subjects && day.subjects[0] ? { subj: day.subjects[0] } : {}),
-        S_('rev', 'Review misses only', 'Fix recurring errors, no new content', 1, 'review'),
-        S_('retest', 'Error-log retrieval', 'Top corrections, out loud', 0.75, 'other'),
         S_('anki', 'Medcards · due only', '', 0.5, 'anki'),
       ];
     case 'osce':
@@ -315,9 +312,23 @@ function stepsFor(day, st) {
         S_('rx', 'Prescriptions + education scripts', 'For each of today’s diagnoses', 1, 'other'),
         S_('fix', 'Redo your weakest station', '', 0.75, 'other'),
       ];
+    case 'kompre': {
+      const last = day.kompre === KOMPRE.length;
+      const set = (n) => S_(`k${n}`, `Kompre past questions · set ${n}`, '50–75 Q from past years, then check your answers', 2, 'practice', { noCarry: true });
+      return [
+        set(1), set(2),
+        S_('kwrong', 'Redo the ones you got wrong', last ? 'From all three days · answer first, then check' : 'Answer first, then check', 1, 'other'),
+        ...(last ? [S_('logi', 'Get ready for tomorrow', 'Time, room, exam card, ID, clothes', 0.25, 'other')] : []),
+        S_('anki', 'Medcards · due cards', last ? 'Stop early, sleep on time' : 'No new cards on these days', 0.5, 'anki'),
+      ];
+    }
+    case 'kompreexam':
+      return [
+        S_('kompre', 'Kompre UB', 'Rest afterwards · the review days start again tomorrow', 0, 'other'),
+        S_('anki', 'Medcards · due cards', 'Only if you feel like it', 0.5, 'anki', { optional: true }),
+      ];
     case 'eve':
       return [
-        S_('skim', 'Skim your error log', 'Top corrections only', 0.75, 'other'),
         S_('logi', 'Logistics', 'Exam card, ID, route, timing, clothes, food', 0.5, 'other'),
         S_('anki', 'Medcards · due only, stop early', 'Sleep on time', 0.3, 'anki'),
       ];
@@ -335,6 +346,7 @@ function targetsFor(day, st, f = 1) {
     case 'drill': q = day.afterOfficial ? r(50, 60) : day.osceWed !== undefined ? r(80, 100) : day.ramadan ? r(80, 100) : r(110, 130); break;
     case 'to': q = [st.toQuestions, st.toQuestions]; break;
     case 'light': q = [20, 30]; break;
+    case 'kompre': q = [100, 150]; break;
     case 'taper': q = [40, 60]; break;
     case 'qonly': q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 60, day.subjects.length * 80); break;
     case 'catchup': q = [20, 30 + (day.catchup || []).reduce((n, x) => n + (x.q || 0), 0)]; break;
@@ -464,10 +476,17 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   if (st.osceDate) days.filter((x) => x.type === 'drill' && dow(x.date) === 3 && !x.afterOfficial).forEach((day, i) => { day.osceWed = i % OSCE_WED.length; });
 
   // Plan version 3, only where the day is still an ordinary one.
-  const keep = st.keepDays || ((st.planVersion || 1) < 3 ? touchedDays(st) : []);
+  const keep = [...(st.keepDays || []), ...touchedDays(st)];
   days.filter((x) => !x.locked && !keep.includes(x.date)).forEach((day) => {
     if (day.date === MAPPING_TO && day.type === 'review' && day.date >= st.firstTO) Object.assign(day, { type: 'to', subjects: [], flex: false, title: 'Full TO + review' });
     if (EXTRA_DRILLS[day.date] && day.type === 'to' && day.phase === 'Phase 2') Object.assign(day, { type: 'drill', subjects: EXTRA_DRILLS[day.date].slice() });
+    if (MOVED_REVIEWS[day.date] && day.type === 'to' && day.phase === 'Phase 2') Object.assign(day, { type: 'review', subjects: MOVED_REVIEWS[day.date].slice() });
+  });
+  // The Kompre date is fixed, so these days win over earlier changes and can't be moved.
+  days.filter((x) => !x.locked && ['Phase 1', 'Phase 2'].includes(x.phase)).forEach((day) => {
+    const n = KOMPRE.indexOf(day.date) + 1;
+    if (n) Object.assign(day, { type: 'kompre', kompre: n, locked: true, subjects: [], lecture: null, flex: false, title: `Kompre practice · day ${n} of ${KOMPRE.length}` });
+    if (day.date === KOMPRE_EXAM) Object.assign(day, { type: 'kompreexam', locked: true, subjects: [], lecture: null, flex: false, title: 'Kompre UB' });
   });
 
   const since = sinceOf(st);
@@ -477,7 +496,7 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   const byDate = Object.fromEntries(days.map((d) => [d.date, d]));
   const content = (d) => ({ type: d.type, subjects: (d.subjects || []).slice(), lecture: d.lecture || null, title: d.title, flex: d.flex, ...(d.osceWed !== undefined ? { osceWed: d.osceWed } : {}) });
   (st.swaps || []).forEach(({ a, b }) => {
-    const A = byDate[a], B = byDate[b]; if (!A || !B) return;
+    const A = byDate[a], B = byDate[b]; if (!A || !B || [A, B].some((x) => x.type.startsWith('kompre'))) return;
     const ca = content(A), cb = content(B);
     delete ca.osceWed; delete cb.osceWed; // OSCE topics stay in their weekly order
     Object.assign(A, cb, { moved: { from: b } }); Object.assign(B, ca, { moved: { from: a } });
@@ -570,7 +589,7 @@ export function buildPlan(settingsIn = {}, ctx = {}) {
   return days;
 }
 
-export const TYPE_LABEL = { lecture: 'Lecture day', practice: 'Practice day', review: 'Review day', to: 'TO day', drill: 'Drill day', light: 'Light day', qonly: 'Questions day', catchup: 'Catch-up day', taper: 'Taper', eve: 'Exam eve', exam: 'CBT', osce: 'OSCE prep', osceexam: 'OSCE' };
+export const TYPE_LABEL = { lecture: 'Lecture day', practice: 'Practice day', review: 'Review day', to: 'TO day', drill: 'Drill day', light: 'Light day', qonly: 'Questions day', catchup: 'Catch-up day', taper: 'Taper', eve: 'Exam eve', exam: 'CBT', osce: 'OSCE prep', osceexam: 'OSCE', kompre: 'Kompre practice', kompreexam: 'Kompre' };
 
 // Past days keep what was planned when you logged them (tier changes don't rewrite history).
 export function snapshotOf(day) { return { type: day.type, subjects: day.subjects || [], lecture: day.lecture || null, title: day.title }; }

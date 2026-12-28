@@ -11,13 +11,17 @@ Final timeline (UKNPDPD Periode 1, Feb 2027). Dates can be changed in Settings a
 | 1–19 Dec | Afternoon lectures (3–4 h): one Medsense part per weekday, quick questions after it, Saturday practice, light Sunday |
 | 21 Dec – 1 Jan | Full days: one part a day plus its questions (60–80, from 28 Dec 40–50). Sat 26 Dec is catch-up + mixed questions (no TOs in December) |
 | Sat 2 Jan | First full TO, to see what the review week should repair |
-| 4–7 Jan | Review days: rewatch only what you're stuck on + 60–80 Q, two subjects a day. Material done Thu 7 Jan |
-| 8 Jan – 6 Feb | Full TO + review up to four days a week (start 07:00, like the real CBT). Drill days for the subjects that would otherwise not come back: 9 Jan Pulmo + Surgery, 16 Jan ENT + Ophtha, 21 Jan Nephro + Peds, 30 Jan Rheum + Psych, 6 Feb Forensic + Public Health. Wednesday = drill + 2 h OSCE practice with your partner. Sunday light |
+| 3–5 Jan | Kompre practice: two sets a day from past years, then redo the wrong ones |
+| Wed 6 Jan | Kompre UB (university exam), rest afterwards |
+| 7, 8 and 11 Jan | Review days: rewatch only what you're stuck on + 100–120 Q, two subjects a day (ObGyn + Peds, Hema + Endo, Derm + Neuro) |
+| 9 Jan – 6 Feb | Full TO + review up to four days a week (start 07:00, like the real CBT). Drill days for the subjects that would otherwise not come back: 9 Jan Pulmo + Surgery, 16 Jan ENT + Ophtha, 21 Jan Nephro + Peds, 30 Jan Rheum + Psych, 6 Feb Forensic + Public Health. Wednesday = drill + 2 h OSCE practice with your partner. Sunday light |
 | Sat 23 / Sun 24 / Mon 25 Jan | Light day → official Try Out CBT → deep review + re-sort your tiers |
-| 8–13 Feb | Taper (Ramadan, ~3 h): one Priority subject a day + printed error log. CBT connection test 10 Feb |
+| 8–13 Feb | Taper (Ramadan, ~1.5 h): one short timed set on a Priority subject a day + due cards. CBT connection test 10 Feb |
 | Sun 14 Feb, 07:00 | CBT |
 | 15–19 Feb | OSCE block: checklists, timed stations by system with your partner, full mock on 19 Feb |
 | Sat 20 Feb | OSCE (held 20–22 Feb) |
+
+**Review + error log** is a step for TOs only. On other days you check answers as part of the question set.
 
 The countdown runs to the CBT and switches to the OSCE once the CBT starts. **Coming up** on Today lists deadlines (Try Out registration closes 15 Jan, UKNPDPD registration 11–20 Jan, payment by 22 Jan, connection tests); tap the circle when you've done one.
 

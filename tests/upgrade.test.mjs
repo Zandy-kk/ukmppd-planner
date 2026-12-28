@@ -14,11 +14,9 @@ test('the five new drill days have the agreed subjects', () => {
   }
 });
 
-test('Sat 2 Jan is the first TO, the rest of the review week stays as it was', () => {
+test('Sat 2 Jan is the first TO', () => {
   const plan = buildPlan();
   assert.equal(plan.find((d) => d.type === 'to').date, '2027-01-02');
-  assert.deepEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07'].map((d) => on(plan, d).subjects), [['HEMA', 'INF'], ['ENDO', 'NEPH'], ['DERM', 'NEURO'], ['OBGYN', 'PED']]);
-  assert.equal(on(plan, '2027-01-03').type, 'light');
 });
 
 test('every subject has a question set of its own after 1 January', () => {
@@ -33,11 +31,11 @@ test('lecture days from 28 Dec ask for 40–50 questions, the week before keeps 
 });
 
 test('days changed before the update keep the old plan', () => {
-  const st = { planVersion: 2, modes: { '2027-01-09': { mode: 'light' } }, overrides: { '2027-01-16': { type: 'drill', s1: 'CARD', s2: 'GI' }, '2027-01-30': { qFactor: 0.6 } }, swaps: [{ a: '2027-01-02', b: '2027-01-05' }] };
+  const st = { planVersion: 2, modes: { '2027-01-09': { mode: 'light' } }, overrides: { '2027-01-16': { type: 'drill', s1: 'CARD', s2: 'GI' }, '2027-01-30': { qFactor: 0.6 } }, swaps: [{ a: '2027-01-02', b: '2027-01-07' }] };
   assert.deepEqual(touchedDays(st).sort(), ['2027-01-02', '2027-01-09', '2027-01-16']);
   const plan = buildPlan(st);
-  assert.deepEqual(on(plan, '2027-01-02').subjects, ['ENDO', 'NEPH']);
-  assert.deepEqual(on(plan, '2027-01-05').subjects, ['CARD', 'GI']);
+  assert.deepEqual(on(plan, '2027-01-02').subjects, ['OBGYN', 'PED']);
+  assert.deepEqual(on(plan, '2027-01-07').subjects, ['CARD', 'GI']);
   assert.deepEqual(on(plan, '2027-01-16').subjects, ['CARD', 'GI']);
   assert.deepEqual(on(plan, '2027-01-30').subjects, ['RHEUM', 'PSY']); // only its question target was changed
 });
