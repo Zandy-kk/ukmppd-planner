@@ -11,7 +11,7 @@ Final timeline (UKNPDPD Periode 1, Feb 2027). Dates can be changed in Settings a
 | 1–19 Dec | Afternoon lectures (3–4 h): one Medsense part per weekday, quick questions after it, Saturday practice, light Sunday |
 | 21 Dec – 1 Jan | Full days: one part a day plus its questions (60–80, from 28 Dec 40–50). Sat 26 Dec is catch-up + mixed questions (no TOs in December) |
 | Sat 2 Jan | First full TO, to see what the review week should repair |
-| 3–5 Jan | Kompre practice: one timed set of 60, that day's question banks, then redo the wrong ones |
+| 3–5 Jan | Kompre practice: one timed set of 100 (120 minutes, inside the planner), a quick scan of that day's question banks (PDFs with the key at each question), then redo the wrong ones |
 | Wed 6 Jan | Kompre UB (university exam), rest afterwards |
 | 7, 8 and 11 Jan | Review days: rewatch only what you're stuck on + 100–120 Q, two subjects a day (ObGyn + Peds, Hema + Endo, Derm + Neuro) |
 | 9 Jan – 6 Feb | Full TO + review up to four days a week (start 07:00, like the real CBT). Drill days for the subjects that would otherwise not come back: 9 Jan Pulmo + Surgery, 16 Jan ENT + Ophtha, 21 Jan Nephro + Peds, 30 Jan Rheum + Psych, 6 Feb Forensic + Public Health. Wednesday = drill + 2 h OSCE practice with your partner. Sunday light |
@@ -41,6 +41,8 @@ The countdown runs to the CBT and switches to the OSCE once the CBT starts. **Co
 3. You should see "Success. No rows returned".
 
 This creates 3 tables. It also turns on Row Level Security, which means only your signed-in account can read or write your rows.
+
+For the Kompre practice sets, run `supabase/practice.sql` the same way (see **Practice sets** below).
 
 ### 3. Create your login
 The app uses email + password, so it never has to send you an email.
@@ -97,6 +99,15 @@ In **Authentication → URL Configuration**, set **Site URL** to your GitHub Pag
 - Offline, or if Medcards can't be reached: tick by hand. Topics can still be searched, and misses wait on the device and are sent later.
 - Missed topics are saved in the planner's own error log (`error_items`, with `topicId`, `deck` and `on`), so no database change is needed.
 
+## Practice sets
+On 3, 4 and 5 Jan the step **Kompre set 1, 2 or 3** has a **Start** button: 100 questions, 120 minutes, one question at a time.
+
+- The countdown follows the clock, so a reload or a locked phone doesn't stop it. Answers are saved on the device and synced with the day's log; the same set can be continued on another device.
+- The whole set comes down before the clock starts, so a short loss of connection is fine.
+- The key shows only after finishing: score, time, score per subject, and every question with its reason. The score is logged as `Kompre set N` and the step ticks itself.
+- **Redo the wrong ones** is an untimed round on that device. It never changes the first score.
+- The questions are **not in this repository**, which is public. They are in the private table `kompre_sets` and the private bucket `kompre`, readable only by the account they were uploaded for. Nobody can write there from the app.
+
 ## Changing a day (Not feeling today's plan?)
 - **Swap subject:** pick one of 3 suggestions from the coming week, or **study any subject today**: if that subject has a matching day later in the plan they swap (a warning shows if today's subject moves more than a week); if not, today becomes a questions day for it. The app suggests the best options (weakest, Priority, soonest). The subject you moved is then **locked** on its new day so it can't slip again. Lecture parts always stay in order. Swapping turns off once you've ticked a step on that day (so ticks never land on the wrong subject).
 - **Just a TO today / Questions only / Light day:** today's planned work moves to the next **Sunday**, which becomes a catch-up day.
@@ -136,8 +147,12 @@ js/schedule.js        rules that generate the day-by-day plan
 js/stats.js           accuracy, weekly stats, suggestion rules
 js/store.js           local cache + Supabase sync
 js/medcards.js        link to Medcards: status, topics, missed topics
+js/quiz.js            practice sets: time, score, putting two devices together
+js/practice-data.js   practice sets: loading, copy on this device
+js/practice.js        practice sets: the window itself
 js/app.js             screens
 supabase/schema.sql   tables + Row Level Security
+supabase/practice.sql private table and bucket for the practice sets
 tests/                node --test tests/*.test.mjs · node tests/serve.mjs starts a local copy with a stand-in for Medcards
 sw.js, manifest.webmanifest, icons/   installable / offline
 ```

@@ -63,10 +63,12 @@ const KOMPRE = ['2027-01-03', '2027-01-04', '2027-01-05'];
 const KOMPRE_EXAM = '2027-01-06';
 // The bank PDFs per day, by file name. The last day is the lightest.
 const KOMPRE_BANKS = [
-  { names: ['Anak', 'Bedah', 'Emergensi & Anestesi', 'IPD', 'Rehab Medik', 'Ilmu Dasar'], hours: 4.25 },
-  { names: ['Kardio', 'Paru', 'Kulit & Kelamin', 'Mata', 'Neuro', 'Obgyn'], hours: 4.25 },
-  { names: ['Psikiatri', 'THT', 'IKM & Statistik', 'Etik & Forensik'], hours: 3.25 },
+  { names: ['Anak', 'Bedah', 'Emergensi & Anestesi', 'IPD', 'Rehab Medik', 'Ilmu Dasar'], hours: 3.75 },
+  { names: ['Kardio', 'Paru', 'Kulit & Kelamin', 'Mata', 'Neuro', 'Obgyn'], hours: 3.75 },
+  { names: ['Psikiatri', 'THT', 'IKM & Statistik', 'Etik & Forensik'], hours: 2.75 },
 ];
+// The day a practice set belongs to: its answers and score are saved in that day's log.
+export const kompreDate = (set) => KOMPRE[set - 1] || null;
 const MOVED_REVIEWS = { '2027-01-08': ['HEMA', 'ENDO'], '2027-01-11': ['DERM', 'NEURO'] };
 // Days that an update since your version would change, but that you had already changed yourself:
 // they keep the plan you changed (saved as settings.keepDays).
@@ -322,8 +324,8 @@ function stepsFor(day, st) {
       const last = day.kompre === KOMPRE.length;
       const b = KOMPRE_BANKS[day.kompre - 1];
       return [
-        S_('kset', `Kompre set ${day.kompre}`, '60 mixed questions, timed like the exam · then check the key', 1.5, 'practice', { noCarry: true }),
-        S_('kbank', 'Question bank', `${b.names.join(', ')} · first the numbers listed under each title, then the rest`, b.hours, 'other', { noCarry: true }),
+        S_('kset', `Kompre set ${day.kompre}`, '100 mixed questions in 120 minutes, timed like the exam · score and key come right after', 2, 'practice', { noCarry: true }),
+        S_('kbank', 'Question bank', `${b.names.join(', ')} · scan the PDFs, the key and the reason are at each question`, b.hours, 'other', { noCarry: true }),
         S_('kwrong', 'Redo the ones you got wrong', last ? 'From all three days · answer first, then check' : 'Answer first, then check', 0.75, 'other'),
         ...(last ? [S_('logi', 'Get ready for tomorrow', 'Time, room, exam card, ID, clothes', 0.25, 'other')] : []),
         S_('anki', 'Medcards · due cards', last ? 'Stop early, sleep on time' : 'No new cards on these days', 0.5, 'anki'),
@@ -353,7 +355,7 @@ function targetsFor(day, st, f = 1) {
     case 'drill': q = day.afterOfficial ? r(50, 60) : day.osceWed !== undefined ? r(80, 100) : day.ramadan ? r(80, 100) : r(110, 130); break;
     case 'to': q = [st.toQuestions, st.toQuestions]; break;
     case 'light': q = [20, 30]; break;
-    case 'kompre': q = [60, 60]; break;
+    case 'kompre': q = [100, 100]; break;
     case 'taper': q = [40, 60]; break;
     case 'qonly': q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 60, day.subjects.length * 80); break;
     case 'catchup': q = [20, 30 + (day.catchup || []).reduce((n, x) => n + (x.q || 0), 0)]; break;

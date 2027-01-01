@@ -1,12 +1,17 @@
 // Storage: instant local cache (localStorage) + background sync to Supabase.
 // Works offline; unsynced changes are retried when the connection returns.
 
+import { mergeDay, same } from './quiz.js';
+
 const CFG = window.UKMPPD_CONFIG || {};
 const configured = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && !CFG.supabaseUrl.includes('YOUR-PROJECT'));
 
 const now = () => new Date().toISOString();
+// Now, but always later than the copy it replaces (the clocks of two devices differ).
+const after = (iso) => new Date(Math.max(Date.now(), (Date.parse(iso) || 0) + 1)).toISOString();
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'e' + Date.now() + Math.random().toString(16).slice(2));
 
+export const PRACTICE_CACHE = 'ukmppd-practice'; // sw.js keeps this one when a new version arrives
 const listeners = new Set();
 let pulledOnce = false;
 let sb = null;            // supabase client
@@ -17,6 +22,7 @@ let dirty = { days: new Set(), errors: new Set(), settings: false };
 let pushTimer = null;
 let syncStatus = 'idle';  // idle | syncing | offline | error | local
 
+const problem = (code) => Object.assign(new Error(code), { code });
 function blank() { return { days: {}, errors: {}, settings: { data: {}, updated_at: null } }; }
 const key = () => `ukmppd.v1.${user ? user.id : 'local'}`;
 const dkey = () => `ukmppd.dirty.${user ? user.id : 'local'}`;
@@ -86,6 +92,7 @@ export const store = {
   useLocalOnly() { localStorage.setItem('ukmppd.localMode', '1'); mode = 'local'; user = null; load(); emit(); },
   async signOut() {
     localStorage.removeItem('ukmppd.localMode');
+    if (window.caches) await caches.delete(PRACTICE_CACHE); // the questions leave this device with the account
     if (sb) await sb.auth.signOut();
     user = null; location.reload();
   },
@@ -146,6 +153,25 @@ export const store = {
     save(); emit();
   },
 
+  // ----- practice sets: read only, and only for the account they belong to (supabase/practice.sql) -----
+  async fetchSet(n) {
+    if (mode === 'local') {
+      if (!CFG.practiceUrl) throw problem('signin');
+      const res = await fetch(`${CFG.practiceUrl}/set${n}.json`); if (!res.ok) throw problem(res.status === 404 ? 'missing' : 'offline');
+      return res.json();
+    }
+    const { data, error } = await sb.from('kompre_sets').select('set_no,minutes,questions').eq('set_no', n).maybeSingle();
+    if (error) throw error;
+    if (!data) throw problem('missing');
+    return { set: data.set_no, minutes: data.minutes, questions: data.questions };
+  },
+  async fetchPicture(name) {
+    if (mode === 'local') { const res = await fetch(`${CFG.practiceUrl}/img/${encodeURIComponent(name)}`); if (!res.ok) throw problem('missing'); return res.blob(); }
+    const { data, error } = await sb.storage.from('kompre').download(`${user.id}/${name}`);
+    if (error) throw error;
+    return data;
+  },
+
   async sync() { if (mode !== 'cloud' || !user) return; await store.pull(); await store.push(); },
 
   async pull() {
@@ -160,10 +186,13 @@ export const store = {
       ]);
       if (d.error || e.error || s.error) throw d.error || e.error || s.error;
       for (const r of d.data) {
-        const l = state.days[r.day];
+        const l = state.days[r.day]; const mine = l && l.data;
         if (!l || (!dirty.days.has(r.day) && r.updated_at > (l.updated_at || '')) || (dirty.days.has(r.day) && r.updated_at > l.updated_at)) {
           state.days[r.day] = { data: r.data, updated_at: r.updated_at }; dirty.days.delete(r.day);
         }
+        // Answers of a practice set are put together from both copies, never replaced by an older one.
+        const cur = state.days[r.day]; const merged = mergeDay(mergeDay(cur.data, r.data), mine);
+        if (!same(merged, cur.data)) { state.days[r.day] = { data: merged, updated_at: after(r.updated_at) }; dirty.days.add(r.day); }
       }
       for (const r of e.data) {
         const l = state.errors[r.id];
@@ -180,9 +209,10 @@ export const store = {
     if (!store.pending) return;
     setStatus('syncing');
     try {
+      const sent = { ...state.days }; // a day changed while this is under way stays marked for the next round
       const days = [...dirty.days].map((day) => ({ user_id: user.id, day, data: state.days[day].data, updated_at: state.days[day].updated_at }));
       const errs = [...dirty.errors].map((id) => ({ user_id: user.id, id, data: state.errors[id].data, deleted: !!state.errors[id].deleted, updated_at: state.errors[id].updated_at }));
-      if (days.length) { const { error } = await sb.from('day_logs').upsert(days, { onConflict: 'user_id,day' }); if (error) throw error; days.forEach((r) => dirty.days.delete(r.day)); }
+      if (days.length) { const { error } = await sb.from('day_logs').upsert(days, { onConflict: 'user_id,day' }); if (error) throw error; days.forEach((r) => { if (state.days[r.day] === sent[r.day]) dirty.days.delete(r.day); }); }
       if (errs.length) { const { error } = await sb.from('error_items').upsert(errs, { onConflict: 'id' }); if (error) throw error; errs.forEach((r) => dirty.errors.delete(r.id)); }
       if (dirty.settings) {
         const { error } = await sb.from('planner_settings').upsert({ user_id: user.id, data: state.settings.data, updated_at: state.settings.updated_at }, { onConflict: 'user_id' });

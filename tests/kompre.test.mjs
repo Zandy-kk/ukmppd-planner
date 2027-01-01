@@ -67,10 +67,13 @@ test('each Kompre day is one timed set, that day\u2019s banks, then the wrong on
   days.forEach((d, i) => {
     assert.deepEqual(keys(d).slice(0, 3), ['kset', 'kbank', 'kwrong']);
     assert.match(d.steps[0].title, new RegExp(`set ${i + 1}$`));
-    assert.deepEqual(d.targets.q, [60, 60]);
+    assert.deepEqual(d.targets.q, [100, 100]);
+    assert.match(d.steps[0].detail, /100 .*120 minutes/);
+    assert.equal(d.steps[0].hours, 2);
+    assert.match(d.steps[1].detail, /PDF/);
   });
   const banks = days.flatMap((d) => d.steps[1].detail.split(' · ')[0].split(', '));
   assert.deepEqual([...banks].sort(), ['Anak', 'Bedah', 'Emergensi & Anestesi', 'Etik & Forensik', 'IKM & Statistik', 'IPD', 'Ilmu Dasar', 'Kardio', 'Kulit & Kelamin', 'Mata', 'Neuro', 'Obgyn', 'Paru', 'Psikiatri', 'Rehab Medik', 'THT']);
   const h = days.map((d) => d.steps.reduce((n, x) => n + x.hours, 0));
-  assert.ok(h[2] < h[0] && h[2] < h[1], 'the day before the exam is the lightest');
+  assert.deepEqual(h, [7, 7, 6.25], 'the longer set takes its time from the banks; the day before the exam is the lightest');
 });

@@ -1,7 +1,9 @@
-import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, touchedDays, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, studyDay, events as EVENTS } from './schedule.js';
+import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat, snapshotOf, touchedDays, SUBJECT, SUBJECTS, TIERS, tierOf, partLabel, label, monthName, addDays, diffDays, weekStart, parse, fmtH, TYPE_LABEL, DEFAULT_SETTINGS, TIMELINE_V2, PLAN_VERSION, studyDay, kompreDate, events as EVENTS } from './schedule.js';
 import { store } from './store.js';
 import * as S from './stats.js';
 import { createMedcards, searchTopics, subjectOf } from './medcards.js';
+import { record, timeLeft } from './quiz.js';
+import { createPractice } from './practice.js';
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -97,6 +99,25 @@ function writeDay(date, patch) {
   store.updateDay(date, { ...extra, ...patch });
 }
 
+// ---------- practice sets (Kompre) ----------
+// The attempt lives in the log of the set's own day, also when it is done on another day.
+const practice = createPractice({
+  root: $app, esc, icons: I, now: () => Date.now(), sync: () => Promise.race([store.sync(), new Promise((ok) => setTimeout(ok, 6000))]), toast: (m) => toast(m), backHref: (n) => (kompreDate(n) === todayStr() ? '#today' : `#day/${kompreDate(n)}`),
+  getAttempt: (n) => store.day(kompreDate(n)).kset || null,
+  saveAttempt: (n, att) => writeDay(kompreDate(n), { kset: att }),
+  saveFinished: (n, att) => writeDay(kompreDate(n), record(store.day(kompreDate(n)), att)),
+  device: { get: (k) => { try { return JSON.parse(local.getItem(`ukmppd.practice.${store.user ? store.user.id : 'local'}.${k}`)); } catch { return null; } }, set: (k, v) => { const key = `ukmppd.practice.${store.user ? store.user.id : 'local'}.${k}`; try { if (v === null) local.removeItem(key); else local.setItem(key, JSON.stringify(v)); } catch {} } },
+});
+const practiceSet = (r) => (r.view === 'practice' && kompreDate(+r.arg) ? +r.arg : 0);
+const clockTime = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+// Button and status line of a set in the plan. Not before its day.
+function practiceStep(n) {
+  const att = store.day(kompreDate(n)).kset; const link = (txt, p) => `<div class="inline"><a class="btn ${p ? 'p' : ''}" href="#practice/${n}">${txt}</a></div>`;
+  if (!att) return { acts: link('Start', true) };
+  if (att.finished) return { acts: link('Result and review'), detail: `${att.score.c} of ${att.score.q} right · ${S.pct(att.score.c, att.score.q)}%` };
+  return timeLeft(att, Date.now()) ? { acts: link('Continue', true), detail: `Running · the time ends at ${clockTime(att.started + att.minutes * 60000)}` } : { acts: link('See result', true), detail: 'The time is over' };
+}
+
 // ---------- UI state ----------
 const ui = { print: { scope: 'open', group: 'subject' }, pref: {}, err: { open: true, rewatch: false, subj: '' }, errDraft: {}, confirmReset: false, timer: null, recall: {}, sheet: null, topicQ: '', typedOpen: false };
 
@@ -183,6 +204,10 @@ function restoreForms(snap) {
   });
 }
 function render() {
+  const set = practiceSet(route());
+  document.documentElement.classList.toggle('practising', !!set);
+  if (set) { pendingRender = false; ui.sheet = null; document.documentElement.classList.remove('sheet-open', 'printview'); practice.show(set); practice.refresh(); return; }
+  practice.hide();
   const a = document.activeElement;
   if (a && $app.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'file') { pendingRender = true; return; }
   pendingRender = false;
@@ -347,6 +372,13 @@ function planCard(day, log, live) {
       const mins = s.kind === 'to' ? settings().toMinutes : Math.round(s.hours * 60);
       const running = ui.timer && ui.timer.key === s.key;
       acts = `<div class="inline"><button class="btn ${s.key === nowKey ? 'p' : ''}" data-act="logfor" data-date="${day.date}" data-subj="${s.subj || ''}" data-kind="${s.kind === 'to' ? 'to' : 'set'}">Log result</button><button class="btn" data-act="timer" data-key="${s.key}" data-min="${mins}" aria-label="${running ? 'Stop the timer' : `Start a ${mins}-minute timer`}">${running ? `<span class="timer" id="timer-left">--:--</span> · Stop` : `${mins}-min timer`}</button></div>`;
+    }
+    if (day.type === 'kompre' && day.date <= todayStr()) {
+      if (s.key === 'kset') { const p = practiceStep(day.kompre); acts = p.acts; if (p.detail) s = { ...s, detail: p.detail }; }
+      if (s.key === 'kwrong') {
+        const sets = [1, 2, 3].filter((n) => n <= day.kompre && (day.kompre === 3 || n === day.kompre) && (store.day(kompreDate(n)).kset || {}).finished);
+        if (sets.length) acts = `<div class="inline">${sets.map((n) => `<a class="btn" href="#practice/${n}">Set ${n}</a>`).join('')}</div>`;
+      }
     }
     return `<div class="step ${done ? 'done' : ''} ${s.key === nowKey ? 'now' : ''}">
       <button class="ck" data-act="step" data-date="${day.date}" data-key="${esc(s.key)}" aria-pressed="${done}" aria-label="${done ? 'Mark not done' : 'Mark done'}: ${esc(s.title)}"><i>${done ? I.check() : ''}</i></button>
