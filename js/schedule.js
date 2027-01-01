@@ -61,6 +61,12 @@ const LIGHTER_FROM = '2026-12-28'; // full lecture days from here on ask for 40�
 // in place of two TOs: the Priority subjects and Neuro. Infectious and Nephro have their own drill days on 20 and 21 Jan.
 const KOMPRE = ['2027-01-03', '2027-01-04', '2027-01-05'];
 const KOMPRE_EXAM = '2027-01-06';
+// The bank PDFs per day, by file name. The last day is the lightest.
+const KOMPRE_BANKS = [
+  { names: ['Anak', 'Bedah', 'Emergensi & Anestesi', 'IPD', 'Rehab Medik', 'Ilmu Dasar'], hours: 4.25 },
+  { names: ['Kardio', 'Paru', 'Kulit & Kelamin', 'Mata', 'Neuro', 'Obgyn'], hours: 4.25 },
+  { names: ['Psikiatri', 'THT', 'IKM & Statistik', 'Etik & Forensik'], hours: 3.25 },
+];
 const MOVED_REVIEWS = { '2027-01-08': ['HEMA', 'ENDO'], '2027-01-11': ['DERM', 'NEURO'] };
 // Days that an update since your version would change, but that you had already changed yourself:
 // they keep the plan you changed (saved as settings.keepDays).
@@ -314,10 +320,11 @@ function stepsFor(day, st) {
       ];
     case 'kompre': {
       const last = day.kompre === KOMPRE.length;
-      const set = (n) => S_(`k${n}`, `Kompre past questions · set ${n}`, '50–75 Q from past years, then check your answers', 2, 'practice', { noCarry: true });
+      const b = KOMPRE_BANKS[day.kompre - 1];
       return [
-        set(1), set(2),
-        S_('kwrong', 'Redo the ones you got wrong', last ? 'From all three days · answer first, then check' : 'Answer first, then check', 1, 'other'),
+        S_('kset', `Kompre set ${day.kompre}`, '60 mixed questions, timed like the exam · then check the key', 1.5, 'practice', { noCarry: true }),
+        S_('kbank', 'Question bank', `${b.names.join(', ')} · first the numbers listed under each title, then the rest`, b.hours, 'other', { noCarry: true }),
+        S_('kwrong', 'Redo the ones you got wrong', last ? 'From all three days · answer first, then check' : 'Answer first, then check', 0.75, 'other'),
         ...(last ? [S_('logi', 'Get ready for tomorrow', 'Time, room, exam card, ID, clothes', 0.25, 'other')] : []),
         S_('anki', 'Medcards · due cards', last ? 'Stop early, sleep on time' : 'No new cards on these days', 0.5, 'anki'),
       ];
@@ -346,7 +353,7 @@ function targetsFor(day, st, f = 1) {
     case 'drill': q = day.afterOfficial ? r(50, 60) : day.osceWed !== undefined ? r(80, 100) : day.ramadan ? r(80, 100) : r(110, 130); break;
     case 'to': q = [st.toQuestions, st.toQuestions]; break;
     case 'light': q = [20, 30]; break;
-    case 'kompre': q = [100, 150]; break;
+    case 'kompre': q = [60, 60]; break;
     case 'taper': q = [40, 60]; break;
     case 'qonly': q = day.partTime ? r(day.subjects.length * 30, day.subjects.length * 40) : r(day.subjects.length * 60, day.subjects.length * 80); break;
     case 'catchup': q = [20, 30 + (day.catchup || []).reduce((n, x) => n + (x.q || 0), 0)]; break;

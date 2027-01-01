@@ -61,3 +61,16 @@ test('unfinished Kompre questions are not carried past the exam', () => {
   const plan = buildPlan();
   assert.ok(!carryOver(plan, {}, '2027-01-07', materialize).some((x) => x.date >= '2027-01-03' && x.date <= '2027-01-06'));
 });
+
+test('each Kompre day is one timed set, that day\u2019s banks, then the wrong ones; every bank comes once', () => {
+  const days = ['2027-01-03', '2027-01-04', '2027-01-05'].map((d) => on(buildPlan(), d));
+  days.forEach((d, i) => {
+    assert.deepEqual(keys(d).slice(0, 3), ['kset', 'kbank', 'kwrong']);
+    assert.match(d.steps[0].title, new RegExp(`set ${i + 1}$`));
+    assert.deepEqual(d.targets.q, [60, 60]);
+  });
+  const banks = days.flatMap((d) => d.steps[1].detail.split(' · ')[0].split(', '));
+  assert.deepEqual([...banks].sort(), ['Anak', 'Bedah', 'Emergensi & Anestesi', 'Etik & Forensik', 'IKM & Statistik', 'IPD', 'Ilmu Dasar', 'Kardio', 'Kulit & Kelamin', 'Mata', 'Neuro', 'Obgyn', 'Paru', 'Psikiatri', 'Rehab Medik', 'THT']);
+  const h = days.map((d) => d.steps.reduce((n, x) => n + x.hours, 0));
+  assert.ok(h[2] < h[0] && h[2] < h[1], 'the day before the exam is the lightest');
+});
