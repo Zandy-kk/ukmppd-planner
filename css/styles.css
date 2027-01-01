@@ -807,6 +807,8 @@ label.pq-opt { cursor: pointer; }
 .pq-mark svg { width: 16px; height: 16px; }
 .pq .pq-none { margin-top: 12px; font-size: 14px; font-weight: 600; color: var(--pri); }
 .pq .pq-why { margin-top: 16px; font-size: 16px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.pq .pq-not { margin-top: 8px; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.pq .pq-not b { color: var(--accent-ink); }
 .pq .pq-note { margin-top: 10px; font-size: 14px; line-height: 1.55; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
 
 .pq-bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: space-between; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: var(--card); border-top: 1px solid var(--line2); }

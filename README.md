@@ -106,7 +106,7 @@ On 3, 4 and 5 Jan the step **Kompre set 1, 2 or 3** has a **Start** button: 100 
 - If two devices disagree, the last act counts: work on one of them ends a pause the other one started, and only working time is used up.
 - Answers are saved on the device and synced with the day's log; the same set can be continued on another device.
 - The whole set comes down before the clock starts, so a short loss of connection is fine.
-- The key shows only after finishing: score, time, score per subject, and every question with its reason. The score is logged as `Kompre set N` and the step ticks itself.
+- The key shows only after finishing: score, time, score per subject, and every question with its reason and, where the set has one, a line on why the strongest wrong option is wrong. The score is logged as `Kompre set N` and the step ticks itself.
 - **Redo the wrong ones** is an untimed round on that device. It never changes the first score.
 - The questions are **not in this repository**, which is public. They are in the private table `kompre_sets` and the private bucket `kompre`, readable only by the account they were uploaded for. Nobody can write there from the app.
 

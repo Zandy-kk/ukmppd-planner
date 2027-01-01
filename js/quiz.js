@@ -15,6 +15,12 @@ export function checkSet(set) {
   return set;
 }
 
+// Why the strongest wrong option is wrong. Anything that does not point at a wrong option is left out.
+export function trap(q) {
+  const { option, text } = q.trap || {};
+  return isNum(option) && option !== q.answer && q.options[option] !== undefined && typeof text === 'string' && text.trim() ? { option, text } : null;
+}
+
 // ----- pauses -----
 const marks = (att) => Object.entries(att.p || {}).flatMap(([from, to]) => [Number(from), to]);
 const stamps = (att) => [...Object.values(att.a), ...Object.values(att.f)].map((v) => v[1]);

@@ -292,3 +292,14 @@ test('a pause from a device whose clock is ahead shows the same time left here',
   assert.equal(Q.timeLeft(a, at(28)), 90 * MIN);
   assert.equal(Q.timeLeft(Q.resume(a, at(28)), at(28)), 90 * MIN);
 });
+
+test('why not: the strongest wrong option, only when it really points at a wrong option', () => {
+  const q = { ...qs[0], trap: { option: 1, text: 'Karena b hanya mirip.' } };
+  assert.deepEqual(Q.trap(q), { option: 1, text: 'Karena b hanya mirip.' });
+  assert.equal(Q.trap(qs[0]), null, 'no field');
+  const t = 'x';
+  for (const bad of [null, 'text', [], {}, { text: t }, { option: 0, text: t }, { option: 3, text: t }, { option: -1, text: t }, { option: '1', text: t }, { option: 1.5, text: t }, { option: 1 }, { option: 1, text: '  ' }, { option: 1, text: 5 }]) {
+    assert.equal(Q.trap({ ...qs[0], trap: bad }), null, JSON.stringify(bad));
+    assert.ok(Q.checkSet({ set: 1, minutes: 120, questions: [{ ...qs[0], stem: 's', trap: bad }] }), 'the set still opens');
+  }
+});

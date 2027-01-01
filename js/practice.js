@@ -117,6 +117,7 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
   const radios = (q) => `<fieldset class="pq-opts"><legend class="pq-sr">Answer options</legend>${q.options.map((o, i) => `
     <label class="pq-opt"><input type="radio" name="pq-o" value="${i}"><span class="pq-let">${LETTERS[i]}</span><span class="pq-txt" lang="id">${esc(o)}</span></label>`).join('')}</fieldset>`;
   function key(q, mine) {
+    const not = Q.trap(q);
     const rows = q.options.map((o, i) => {
       const right = i === q.answer, own = i === mine;
       const mark = right ? `${ic(icons.check(16))}${own ? 'Your answer, right' : 'Right answer'}` : own ? `${ic(icons.x)}Your answer` : '';
@@ -124,6 +125,7 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
     }).join('');
     return `<ul class="pq-opts">${rows}</ul>${mine === null ? '<p class="pq-none">Not answered</p>' : ''}
       ${q.why ? `<p class="pq-why" lang="id">${esc(q.why)}</p>` : ''}
+      ${not ? `<p class="pq-not"><b>Why not ${LETTERS[not.option]}:</b> <span lang="id">${esc(not.text)}</span></p>` : ''}
       ${q.note ? `<p class="pq-note"><b>Note</b> <span lang="id">${esc(q.note)}</span></p>` : ''}`;
   }
 
