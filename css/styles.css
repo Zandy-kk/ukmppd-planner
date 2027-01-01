@@ -865,7 +865,10 @@ label.pq-opt { cursor: pointer; }
 
 @media (max-width: 419px) {
   .pq-bottom .btn { padding: 0 10px; }
-  .pq-bottom .pq-ic { display: none; }
+  .pq-bottom .pq-ic, .pq-pause .pq-ic { display: none; }
+  .pq-top { gap: 8px; }
+  .pq-top .btn { padding: 0 10px; }
+  .pq-top .pq-clock { padding: 4px 6px; }
 }
 @media (min-width: 760px) { .pq-stem { font-size: 18px; } }
 @media (min-width: 1000px) {

@@ -8,14 +8,20 @@ const LOW = 10 * 60000;
 const svg = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NEXT = svg('<path d="M9 6l6 6-6 6"/>');
 const GRID = svg('<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>');
+const PAUSE = svg('<path d="M8 5v14M16 5v14"/>');
 const ic = (s) => `<span class="pq-ic" aria-hidden="true">${s}</span>`;
 const many = (k, one, more = `${one}s`) => `${k} ${k === 1 ? one : more}`;
+function pauseLine({ times, ms }) {
+  if (!times) return '';
+  const m = Math.round(ms / 60000), long = m < 1 ? 'less than a minute' : m < 60 ? many(m, 'minute') : `${Math.floor(m / 60)} h ${m % 60} min`;
+  return `Paused ${times === 1 ? 'once' : `${times} times`}, ${long}${times === 1 ? '' : ' in total'}.`;
+}
 
 export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt, saveFinished, sync, toast, backHref, device }) {
   let n = null, run = 0; // run changes with every opening and leaving, so late results can be ignored
   let set = null, att = null, index = {}, screen = '', pos = 0, filter = null;
   let redo = null, rpos = 0, picsBusy = false, missing = 0;
-  let timer = 0, warned = false, dlg = null;
+  let timer = 0, warned = false, ending = false, dlg = null;
 
   const $ = (sel) => root.querySelector(sel);
   const posKey = () => `pos.${n}`;
@@ -64,6 +70,7 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
   function route() {
     if (!att) ready();
     else if (att.finished) result();
+    else if (Q.paused(att)) rest();
     else if (!Q.timeLeft(att, now())) end();
     else exam();
   }
@@ -127,7 +134,8 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
       <h1 class="pq-h" tabindex="-1" data-head>Kompre set ${esc(n)}</h1>
       <ul class="pq-facts">
         <li>${many(q, 'question')}, ${min} minutes.</li>
-        <li>The clock keeps running if you close the page or the phone locks.</li>
+        <li>Pause stops the clock. Going back to the plan does too.</li>
+        <li>Without a pause it keeps running, also when you close the page or the phone locks.</li>
         <li>Your answers are saved on the way.</li>
         <li>The key comes after you finish.</li>
       </ul>
@@ -145,6 +153,26 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
     if (screen === 'ready') route();
   }
 
+  // ----- paused: nothing of the set is on the screen, so a pause is no extra time to think -----
+  function rest() {
+    const total = set.questions.length, done = total - Q.unanswered(att, set.questions).length;
+    draw('paused', `${plainTop()}<div class="pq-page">
+      <h1 class="pq-h" tabindex="-1" data-head>Paused</h1>
+      <div><p class="pq-score">${Q.clock(Q.timeLeft(att, now()))} <span>left</span></p>
+        <p class="note">${done} of ${total} answered. The clock waits until you resume.</p></div>
+      <div class="pq-acts"><button type="button" class="btn p" data-act="resume">Resume</button><a class="btn" href="${esc(backHref(n))}">Back to the plan</a></div></div>`);
+    focusHead();
+  }
+  function pause() {
+    if (screen !== 'exam' || !stillOpen()) return;
+    closeDialog(); att = Q.pause(att, now()); rest(); saveAttempt(n, att);
+  }
+  function resume() {
+    att = getAttempt(n) || att;
+    if (Q.paused(att)) { att = Q.resume(att, now()); saveAttempt(n, att); }
+    if (screen === 'paused') route();
+  }
+
   // ----- the timed set -----
   const grid = () => `<div class="pq-grid">${set.questions.map((_, i) => `<button type="button" class="pq-cell" data-act="go" data-i="${i}">${i + 1}${ic(icons.flag)}</button>`).join('')}</div>
     <ul class="pq-legend" aria-hidden="true">
@@ -155,8 +183,9 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
     // Where you were on this device; on another one, the first question without an answer.
     const was = device.get(posKey()), open = Q.unanswered(att, set.questions)[0];
     pos = was !== null && set.questions[was] ? was : open ? index[open.id] : 0;
-    draw('exam', `<header class="pq-top">${backIcon('Back to the plan, the clock keeps running')}<span class="pq-name">Set ${esc(n)}</span>
+    draw('exam', `<header class="pq-top">${backIcon('Pause and go back to the plan')}<span class="pq-name">Set ${esc(n)}</span>
         <span class="pq-clock" role="timer" aria-live="off" aria-label="Time left" data-clock></span>
+        <button type="button" class="btn pq-pause" data-act="pause">${ic(PAUSE)}Pause</button>
         <button type="button" class="btn" data-act="finish">Finish</button></header>${LIVE}
       <div class="pq-cols"><div class="pq-main"><div data-q></div>
           <nav class="pq-bottom" aria-label="Move between questions">
@@ -206,18 +235,29 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
   function tick() {
     if (screen !== 'exam') return;
     const left = Q.timeLeft(att, now());
-    if (!left) { end(); return; }
+    if (!left) { timeUp(); return; }
     const el = $('[data-clock]'), text = Q.clock(left);
     if (el.textContent !== text) el.textContent = text;
     el.classList.toggle('low', left <= LOW);
     if (left <= LOW && !warned) { warned = true; say('10 minutes left'); }
   }
 
-  // True when the attempt is still open; otherwise the result is on the screen afterwards.
+  // True when the attempt is still open and running; otherwise the screen changes to what it is now.
   function stillOpen() {
     att = getAttempt(n) || att;
-    if (!att.finished && Q.timeLeft(att, now())) return true;
-    end(); return false;
+    if (att.finished) { end(); return false; }
+    if (Q.paused(att)) { closeDialog(); rest(); return false; }
+    if (Q.timeLeft(att, now())) return true;
+    timeUp(); return false;
+  }
+  // Before a set ends by itself, ask the other devices: it may have been paused there.
+  async function timeUp() {
+    if (ending) return;
+    const my = run; ending = true; clearInterval(timer); timer = 0;
+    try { await sync(); } catch (e) { console.warn('Sync failed', e); }
+    ending = false;
+    if (my !== run || screen !== 'exam') return;
+    att = getAttempt(n) || att; closeDialog(); route();
   }
   function save(next) { att = next; paint(); saveAttempt(n, att); }
 
@@ -240,6 +280,7 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
     closeDialog();
     const cur = getAttempt(n) || att;
     att = Q.finish(cur, set.questions, now());
+    if (!att.finished) { route(); return; } // paused on another device in the meantime
     if (!cur.finished) { device.set(posKey(), null); saveFinished(n, att); }
     if (screen !== 'result') result();
   }
@@ -310,7 +351,7 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
       <h1 class="pq-h" tabindex="-1" data-head>Set ${esc(n)} result</h1>
       ${att.auto ? '<p class="note">Time was up, so the set finished by itself.</p>' : ''}
       <div><p class="pq-score">${c} of ${q} <span>${Math.round((c / q) * 100)}%</span></p>
-        <p class="note">${Math.ceil(Q.timeUsed(att) / 60000)} of ${esc(att.minutes)} minutes used. ${none ? `${many(none, 'question')} not answered.` : 'Every question answered.'}</p></div>
+        <p class="note">${Math.ceil(Q.timeUsed(att) / 60000)} of ${esc(att.minutes)} minutes used. ${none ? `${many(none, 'question')} not answered.` : 'Every question answered.'} ${pauseLine(Q.pauses(att))}</p></div>
       <section class="card"><h2 class="ttl">Score per subject</h2><ul class="pq-subj">${rows.map(([name, [right, all]]) => `
         <li><span>${esc(name)}</span><span class="meta">${right} of ${all}</span><div class="bar" aria-hidden="true"><i style="width:${(right / all) * 100}%"></i></div></li>`).join('')}</ul></section>
       <div class="pq-acts">${old ? `<button type="button" class="btn p" data-act="redoOn">Continue the redo round · ${Q.redoResult(old, set.questions).answered} of ${old.ids.length}</button>`
@@ -397,6 +438,8 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
     go: (b) => { const i = Number(b.dataset.i); closeDialog(); go(i); },
     grid: openGrid,
     finish: askFinish,
+    pause,
+    resume,
     end: () => end(),
     close: () => closeDialog(),
     zoom,
@@ -445,18 +488,23 @@ export function createPractice({ root, esc, icons, now, getAttempt, saveAttempt,
   }
   function hide() {
     if (n === null) return;
+    // Leaving for the plan pauses a running set; closing the page does not come along here.
+    const k = n, cur = screen === 'exam' ? getAttempt(n) : null;
     root.setAttribute('aria-live', 'polite');
     run++; closeDialog(); clearInterval(timer); timer = 0;
     root.removeEventListener('click', onClick); root.removeEventListener('change', onChange);
     document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', tick);
-    n = null; set = null; att = null; screen = '';
+    n = null; set = null; att = null; screen = ''; ending = false;
+    const held = cur && Q.pause(cur, now());
+    if (held !== cur) saveAttempt(k, held);
   }
   function refresh() {
     if (n === null || !set) return;
     const next = getAttempt(n) || null;
     if (Q.same(next, att)) return;
     att = next;
-    if (att && !att.finished && screen === 'exam') { paint(); tick(); return; }
+    if (att && !att.finished && !Q.paused(att) && screen === 'exam') { paint(); tick(); return; }
+    if (att && Q.paused(att) && screen === 'paused') { inPlace(rest); return; }
     if (att && att.finished && (screen === 'redo' || screen === 'redone')) return;
     if (att && att.finished && screen === 'result') { inPlace(result); return; }
     closeDialog(); route();

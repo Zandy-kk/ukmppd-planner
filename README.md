@@ -102,7 +102,9 @@ In **Authentication → URL Configuration**, set **Site URL** to your GitHub Pag
 ## Practice sets
 On 3, 4 and 5 Jan the step **Kompre set 1, 2 or 3** has a **Start** button: 100 questions, 120 minutes, one question at a time.
 
-- The countdown follows the clock, so a reload or a locked phone doesn't stop it. Answers are saved on the device and synced with the day's log; the same set can be continued on another device.
+- **Pause**, or going back to the plan, stops the clock and hides the questions; **Resume** goes on with the time that was left, also days later or on another device. Without a pause the countdown follows the clock, so a reload or a locked phone doesn't stop it.
+- If two devices disagree, the last act counts: work on one of them ends a pause the other one started, and only working time is used up.
+- Answers are saved on the device and synced with the day's log; the same set can be continued on another device.
 - The whole set comes down before the clock starts, so a short loss of connection is fine.
 - The key shows only after finishing: score, time, score per subject, and every question with its reason. The score is logged as `Kompre set N` and the step ticks itself.
 - **Redo the wrong ones** is an untimed round on that device. It never changes the first score.

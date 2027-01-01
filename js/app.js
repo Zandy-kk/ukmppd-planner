@@ -2,7 +2,7 @@ import { buildPlan, priorityGaps, nextFocusDay, swapOptions, materialize as mat,
 import { store } from './store.js';
 import * as S from './stats.js';
 import { createMedcards, searchTopics, subjectOf } from './medcards.js';
-import { record, timeLeft } from './quiz.js';
+import { clock, endsAt, paused, record, timeLeft } from './quiz.js';
 import { createPractice } from './practice.js';
 
 const $app = document.getElementById('app');
@@ -115,7 +115,8 @@ function practiceStep(n) {
   const att = store.day(kompreDate(n)).kset; const link = (txt, p) => `<div class="inline"><a class="btn ${p ? 'p' : ''}" href="#practice/${n}">${txt}</a></div>`;
   if (!att) return { acts: link('Start', true) };
   if (att.finished) return { acts: link('Result and review'), detail: `${att.score.c} of ${att.score.q} right · ${S.pct(att.score.c, att.score.q)}%` };
-  return timeLeft(att, Date.now()) ? { acts: link('Continue', true), detail: `Running · the time ends at ${clockTime(att.started + att.minutes * 60000)}` } : { acts: link('See result', true), detail: 'The time is over' };
+  if (paused(att)) return { acts: link('Continue', true), detail: `Paused · ${clock(timeLeft(att, Date.now()))} left` };
+  return timeLeft(att, Date.now()) ? { acts: link('Continue', true), detail: `Running · the time ends at ${clockTime(endsAt(att))}` } : { acts: link('See result', true), detail: 'The time is over' };
 }
 
 // ---------- UI state ----------
